@@ -4,6 +4,19 @@ All notable changes to this repository are documented here.
 
 ## Unreleased
 
+### Changed
+- Reviewed the Performance series against WordPress 7.1 and 7.2 (2026-12-27). Added a 7.1 and 7.2 section to the Developer Reference and updated the companion guides for unconcatenated admin assets, admin asset prefetching, browser-side image processing, host-set speculative loading defaults, the always-iframed post editor, `/random/` redirects, and current PHP and database recommendations.
+- Raised `DEVELOPER_REFERENCE.md` to 1.3, the general checklist, enterprise checklist, and transients reference to 1.2, and the incident runbook to 1.1.
+
+### Fixed
+- Replaced `wp cron event list --due-now`, which lists every event, with `--next_run_relative=now`, and `wp doctor check`, which stops with an error, with `wp doctor check --all`.
+- Corrected the enterprise cache-lock sample, the database lock fallback, the Heartbeat sample, the XML-RPC guidance, and the remote-data transient sample.
+- Corrected the incident runbook’s Redis and option rollbacks, Action Scheduler commands, admin profiling guidance, autoload restore steps, and plugin and theme inventory commands.
+- Corrected claims about falsey transient values, site transient storage, `post_title` indexing, OPcache, preconnect, Performance Lab plugins, and the WordPress 6.6 release date.
+- Explained TRACE, with credit to Remkus de Vries and a variation matched to this guide’s steps, and added acknowledgements of the WordPress VIP Learn and *Make WordPress Fast* courses to the general checklist, enterprise checklist, and incident runbook.
+- Fixed PDF code samples that ran off the right edge of the page. PDFs are now built from Markdown instead of from the Word file, and long code lines wrap.
+- Fixed table of contents links to numbered sections in the PDF, Word, and EPUB files.
+
 ## 1.0.0 — 2026-06-17
 
 ### Changed

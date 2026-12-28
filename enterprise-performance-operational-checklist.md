@@ -2,10 +2,12 @@
 
 
 > **Status:** Released
-> **Version:** 1.1
-> **Date:** 14 June 2026
+> **Version:** 1.2
+> **Date:** 27 December 2026
 > **General Editor:** Dan Knauss
-> **Currency:** Last verified against WordPress 7.0 on 2026-06-14.
+> **Currency:** Last verified against WordPress 7.2 on 2026-12-27.
+
+> **Acknowledgements:** This checklist began as notes on Automattic/WordPress VIP Learn’s **[Enterprise WordPress Performance](https://learn.wpvip.com/course/enterprise-performance/)** course. It also draws on Remkus de Vries’ **[Make WordPress Fast](https://withinwp.com/courses/make-wordpress-fast/)** course for the Within WordPress Guild and has been checked against WordPress core and WordPress.org documentation.
 
 A checklist-oriented enterprise operational guide for diagnosing, optimizing, and verifying performance on high-traffic WordPress sites where backend execution, cacheability, database access, object caching, traffic events, and measurement discipline matter. It complements the general [`wordpress-performance-optimization-checklist.md`](wordpress-performance-optimization-checklist.md) by going deeper on operational scale and platform constraints.
 
@@ -79,7 +81,7 @@ Run the same measurements before and after every change.
 - [ ] Capture PHP/application timing.
 - [ ] Capture database query count and slow queries.
 - [ ] Capture object-cache behavior when available.
-- [ ] Record WordPress version, PHP runtime, and database version. WordPress 7.0 requires PHP 7.4.0 or higher; PHP 8.3 remains the recommended baseline for modern performance work.
+- [ ] Record WordPress version, PHP runtime, and database version. WordPress 7.2 requires PHP 7.4 or higher. WordPress.org recommends PHP 8.3 or greater, and MariaDB 10.11 or MySQL 8.4 or greater.
 - [ ] Capture frontend impact if browser rendering is part of the symptom.
 - [ ] Identify AI Client, Abilities API, Connectors API, or other external-service integrations that can add latency, retries, or queue pressure.
 
@@ -124,7 +126,7 @@ curl -IL https://example.com/some-url/
 - [ ] If multiple redirects occur, identify the source: WordPress, plugin, CDN, web server, localization, or application code.
 - [ ] Look for `x-redirect-by` when WordPress generates redirects.
 
-Examples seen in the course:
+Examples from the WordPress VIP Learn course:
 
 ```text
 x-redirect-by: WordPress
@@ -161,6 +163,7 @@ Full-page caching is the first major enterprise performance boundary: if the edg
   - [ ] previews
   - [ ] nonce-sensitive forms
   - [ ] private API responses
+  - [ ] random-post redirects (`/random/`, 7.2+)
 - [ ] Check cache status response headers.
 - [ ] Confirm `Cache-Control` behavior is intentional.
 - [ ] Confirm cookies are not causing broad cache bypasses.
@@ -366,12 +369,13 @@ $args = array(
         'after'  => '2021-01-01',
         'before' => '2021-12-31',
     ),
+    'posts_per_page' => -1,
 );
 
 $query = new WP_Query( $args );
 ```
 
-Safer pattern:
+Safer pattern for main category queries (custom `WP_Query` calls like those above need their own explicit limit):
 
 ```php
 function limit_news_scope_query_filter( $query ) {
@@ -450,7 +454,7 @@ SELECT * FROM wp_posts WHERE post_title LIKE '%WordPress%';
 SELECT * FROM wp_posts WHERE post_title LIKE 'WordPress%';
 ```
 
-The second pattern can be more index-friendly than the first, but still needs production-scale testing.
+A prefix search can use an index only on an indexed column, and core has no index on `post_title`. Any search pattern still needs production-scale testing.
 
 ---
 
@@ -555,22 +559,23 @@ These lock patterns assume a **persistent object cache** with atomic add semanti
 
 Fallbacks when persistent object caching is not available:
 
-- Use a database-backed mutex or a short-lived transient/option lock, accepting the database-write cost and failure modes.
+- Use a database-backed mutex built on an atomic insert, such as the `INSERT IGNORE` in core’s `WP_Upgrader::create_lock()`, accepting the database-write cost and failure modes. `set_transient()` and `add_option()` check and then write, so two requests can both acquire the lock.
 - Use a platform-provided distributed lock service if the host offers one.
 - Use stale-while-revalidate: serve the previous value while a warmer regenerates asynchronously.
 - Pre-warm hot keys outside user requests with cron, deploy hooks, or scheduled actions.
 - Restructure so the expensive operation never runs inside a user request.
 
 ```php
-$lock_key = 'my_cache_lock';
-$lock_acquired = wp_cache_add( $lock_key, true, 'locks', 30 );
+$data = wp_cache_get( 'my_cache_key', 'my_group' );
 
-if ( $lock_acquired ) {
-    $data = regenerate_expensive_cache_value();
-    wp_cache_set( 'my_cache_key', $data, 'my_group', HOUR_IN_SECONDS );
-    wp_cache_delete( $lock_key, 'locks' );
-} else {
-    $data = wp_cache_get( 'my_cache_key', 'my_group' );
+if ( false === $data ) {
+    if ( wp_cache_add( 'my_cache_lock', true, 'locks', 30 ) ) {
+        $data = regenerate_expensive_cache_value();
+        wp_cache_set( 'my_cache_key', $data, 'my_group', HOUR_IN_SECONDS );
+        wp_cache_delete( 'my_cache_lock', 'locks' );
+    } else {
+        $data = get_safe_fallback_value();
+    }
 }
 ```
 
@@ -591,16 +596,20 @@ WP-Cron can create request-time spikes if scheduled work runs during user traffi
 
 **Sequence matters.** Install and verify the external runner before setting `DISABLE_WP_CRON`. If the constant is set first, scheduled events and Action Scheduler queues can stop until the runner works.
 
+On WordPress VIP, Cron Control runs events and `/wp-cron.php` is disabled. Do not add a runner.
+
 WP-CLI cron runner:
 
 ```bash
 * * * * * cd /path/to/site && wp cron event run --due-now --quiet
 ```
 
+On Multisite, add `--network` to run events for every site.
+
 Verify before changing `wp-config.php`:
 
 ```bash
-wp cron event list --due-now
+wp cron event list --next_run_relative=now
 # Check scheduler logs and application logs for successful invocations.
 ```
 
@@ -664,8 +673,8 @@ Even when backend performance is good, the browser can still feel slow.
 - [ ] Measure interaction delay after script changes.
 - [ ] Watch for AJAX calls triggered by frontend scripts after load.
 - [ ] Verify WordPress 6.3+ `fetchpriority` handling before adding platform-level hero-image preloads.
-- [ ] Review WordPress 6.8+ speculative loading rules alongside analytics, consent, personalization, and cacheability controls.
-- [ ] Re-test authenticated admin/editor workflows after WordPress 7.0 upgrades, especially custom blocks, editor extensions, Font Library workflows, Visual Revisions, and iframed-editor behavior.
+- [ ] Review WordPress 6.8+ speculative loading rules alongside analytics, consent, personalization, and cacheability controls. Since 7.1, a host can change the default with `WP_SPECULATIVE_LOADING_DEFAULT_MODE` and `WP_SPECULATIVE_LOADING_DEFAULT_EAGERNESS`, so check the rendered rules.
+- [ ] Re-test authenticated admin/editor workflows after WordPress 7.x upgrades, especially custom blocks, editor extensions, Font Library workflows, Visual Revisions, the always-iframed post editor (7.1+), browser-side image processing (7.1+), and unconcatenated admin assets (7.2+).
 
 ---
 
@@ -854,6 +863,8 @@ Done means:
 - [WordPress 6.9 Frontend Performance Field Guide](https://make.wordpress.org/core/2025/11/18/wordpress-6-9-frontend-performance-field-guide/)
 - [WordPress 6.9 Field Guide](https://make.wordpress.org/core/2025/11/25/wordpress-6-9-field-guide/)
 - [WordPress 7.0 Field Guide](https://make.wordpress.org/core/2026/05/14/wordpress-7-0-field-guide/)
+- [WordPress 7.1 Field Guide](https://make.wordpress.org/core/2026/08/05/wordpress-7-1-field-guide/)
+- [WordPress 7.2 Field Guide](https://make.wordpress.org/core/2026/11/20/wordpress-7-2-field-guide/)
 - [Dropping support for PHP 7.2 and 7.3](https://make.wordpress.org/core/2026/01/09/dropping-support-for-php-7-2-and-7-3/)
 - [Real-time collaboration will not ship in WordPress 7.0](https://make.wordpress.org/core/2026/05/08/rtc-removed-from-7-0/)
 - [WordPress release archive](https://wordpress.org/download/releases/)
@@ -864,4 +875,4 @@ Done means:
 
 ### Source note
 
-One WP VIP Learn WP-Cron lesson shows the cron URL as `http://yourdomain.com/wp-cron.php?doing_wp_cron`. That is insecure for any modern production site — credentials, cookies, and the WP-Cron token would travel in cleartext. Use `https://` matching the site’s canonical scheme. This operational checklist at §15 already uses HTTPS.
+One WP VIP Learn WP-Cron lesson shows the cron URL as `http://yourdomain.com/wp-cron.php?doing_wp_cron`. That sends the request in cleartext, and on a site that redirects HTTP to HTTPS, `curl` without `-L` stops at the redirect and no events run. Use `https://` matching the site’s canonical scheme. This operational checklist at §15 already uses HTTPS.

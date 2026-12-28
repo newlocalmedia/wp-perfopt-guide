@@ -68,8 +68,11 @@ PY
     --reference-doc=".github/pandoc/reference.docx" \
     -o "$docx_file"
 
-  pandoc "$docx_file" \
-    --from docx \
+  # Build the PDF from Markdown: a DOCX round trip turns code blocks into
+  # paragraphs, and long lines then run off the page. --columns makes tables
+  # wider than 60 characters fit the text width.
+  pandoc "$work_file" \
+    --from markdown+task_lists \
     --metadata "title=${title}" \
     --metadata "subtitle=${subtitle}" \
     --metadata "author=${author}" \
@@ -77,6 +80,9 @@ PY
     --metadata "status=${status}" \
     --variable "header-left=${title}" \
     --template eisvogel \
+    --include-in-header ".github/pandoc/pdf-header.tex" \
+    --lua-filter ".github/pandoc/pdf-inline-code.lua" \
+    --columns 60 \
     --pdf-engine "$pdf_engine" \
     --defaults ".github/pandoc/pdf-defaults.yaml" \
     -o "$pdf_file"

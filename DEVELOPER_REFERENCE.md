@@ -1,19 +1,19 @@
 # WordPress Performance Optimization: Unified Developer Reference
 
 > **Status:** Released
-> **Version:** 1.2
-> **Date:** 14 June 2026
+> **Version:** 1.3
+> **Date:** 27 December 2026
 > **General Editor:** Dan Knauss
 
 > **Audience:** This guide is for developers doing WordPress performance optimization who need to decide **what to measure, where to look, what to change, and how to verify the result**.
 
 > **Environments:** Ordinary hosting, standard managed WordPress hosting platforms, and enterprise environments.
 
-> **Acknowledgements:** This document has been checked against WordPress core behavior and official WordPress.org developer/administration documentation, including the **WordPress.org Advanced Administration Handbook**. It is also informed by and compared with Automattic/WordPress VIP Learn’s **Enterprise WordPress Performance** course and Remkus de Vries’ **Make WordPress Fast** course for the Within WordPress Guild. Community discussions around WordPress.org developer documentation on transients, object caching, cache bootstrap behavior, the Options API, and modern Core performance features have informed this document as well.
+> **Acknowledgements:** This document has been checked against WordPress core behavior and official WordPress.org developer/administration documentation, including the **WordPress.org Advanced Administration Handbook**. It is also informed by and compared with Automattic/WordPress VIP Learn’s **[Enterprise WordPress Performance](https://learn.wpvip.com/course/enterprise-performance/)** course and Remkus de Vries’ **[Make WordPress Fast](https://withinwp.com/courses/make-wordpress-fast/)** course for the Within WordPress Guild. Community discussions around WordPress.org developer documentation on transients, object caching, cache bootstrap behavior, the Options API, and modern Core performance features have informed this document as well.
 
-> **Currency:** Last verified against WordPress 7.0 on 2026-06-14.
+> **Currency:** Last verified against WordPress 7.2 on 2026-12-27.
 
-This guide is written for the post-WordPress 7.0 baseline. It treats modern option autoload APIs, the WordPress 6.6 autoload vocabulary, Core speculative loading, WordPress 6.9 frontend/cron/cache changes, and WordPress 7.0 PHP/admin/editor/AI-connectors implications as part of the normal operating context rather than as add-ons. Version-specific guidance below is scoped to WordPress 7.0 unless a section explicitly names an older branch.
+This guide is written for the post-WordPress 7.2 baseline. It treats modern option autoload APIs, the WordPress 6.6 autoload vocabulary, Core speculative loading, WordPress 6.9 frontend/cron/cache changes, WordPress 7.0 PHP/admin/editor/AI-connectors implications, and WordPress 7.1 and 7.2 admin and media changes as part of the normal operating context rather than as add-ons. Version-specific guidance below is scoped to WordPress 7.2 unless a section explicitly names an older branch.
 
 ---
 
@@ -156,7 +156,7 @@ Record:
 |---|---|---|---|---:|---:|---:|---:|---|
 | `/` | anonymous | cacheable |  |  |  |  |  |  |
 | `/shop/` | anonymous | cacheable/dynamic |  |  |  |  |  |  |
-| `/wp-json/...` | varies | endpoint-specific |  |  |  |  |  |  |
+| `/wp-json/...` | varies | endpoint-specific |  |  | n/a | n/a | n/a |  |
 
 ### Step 4: Decide whether WordPress should run
 
@@ -199,6 +199,18 @@ Check:
 ### Step 7: Change one thing and verify
 
 Every change needs before/after evidence. If the measured bottleneck does not move, you either fixed the wrong thing or measured the wrong target.
+
+### Remember it as TRACE
+
+**TRACE** is Remkus de Vries’ name for this method in his [Make WordPress Fast](https://withinwp.com/courses/make-wordpress-fast/) course. The last column is this guide’s variation, matched to the steps above.
+
+| Letter | Remkus’ TRACE | This guide’s variation |
+|---|---|---|
+| **T** | **Trace** the signal | **Time** it, starting with TTFB |
+| **R** | **Recognize** the pattern | Follow the **request** through the stack |
+| **A** | **Analyze** the system | Isolate the **area** |
+| **C** | **Confirm** the bottleneck | **Change** one thing |
+| **E** | **Eliminate** the issue | **Evaluate** with the same measurement |
 
 ---
 
@@ -336,7 +348,7 @@ Review:
 curl -IL https://example.com/some-url/
 ```
 
-Look for `x-redirect-by` (the diagnostic pattern below originates in WordPress VIP’s operational guidance; see enterprise operational checklist §4):
+Look for `x-redirect-by` (the diagnostic pattern below originates in WordPress VIP’s operational guidance; see enterprise operational checklist §3):
 
 ```text
 x-redirect-by: WordPress
@@ -374,7 +386,7 @@ A page cannot be fast if connection setup is slow. The transport layer is the fi
 
 - Enforce HTTPS site-wide and end-to-end (origin and CDN).
 - Use TLS 1.3 where supported — it cuts a round-trip compared to TLS 1.2.
-- Enable session resumption and OCSP stapling at the edge to reduce handshake cost on repeat visits.
+- Enable session resumption at the edge to reduce handshake cost on repeat visits, and OCSP stapling where your certificate authority still supports it.
 - Enable HSTS only after HTTPS is fully correct across subdomains.
 - Keep certificates auto-renewing; expired certs are a uniquely catastrophic outage.
 
@@ -423,7 +435,7 @@ Resolves DNS **and** completes the TCP and TLS handshake in advance. More expens
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 ```
 
-Use `crossorigin` for origins that serve credentialed or CORS resources (fonts are the classic example). Without it, the preconnect won’t be reused for the font fetch and you pay the cost twice.
+Use `crossorigin` for resources fetched with CORS and without credentials (fonts are the classic example). Without it, the preconnect won’t be reused for the font fetch and you pay the cost twice.
 
 ### `preload`
 
@@ -450,7 +462,7 @@ For the LCP image specifically, use `imagesrcset` and `imagesizes` so the preloa
 
 ### Modern alternative: speculative loading
 
-For navigation hints (not resource hints), WordPress 6.8+ ships Speculation Rules support whose Core default is conservative prefetching, while prerender is an opt-in/plugin/custom configuration choice. Treat speculative loading as part of cache and analytics design: exclude authenticated, session-keyed, cart/checkout, preview, and other personalized paths before widening prefetch or prerender behavior.
+For navigation hints (not resource hints), WordPress 6.8+ ships Speculation Rules support whose Core default is conservative prefetching, while prerender is an opt-in/plugin/custom configuration choice. Since 7.1, a host can change the default with `WP_SPECULATIVE_LOADING_DEFAULT_MODE` and `WP_SPECULATIVE_LOADING_DEFAULT_EAGERNESS`, so check the rendered rules. Treat speculative loading as part of cache and analytics design: exclude authenticated, session-keyed, cart/checkout, preview, and other personalized paths before widening prefetch or prerender behavior.
 
 ---
 
@@ -463,8 +475,8 @@ When WordPress executes, PHP runtime configuration sets the floor on how fast it
 OPcache caches compiled PHP bytecode in memory so each request does not re-parse and re-compile every PHP file. It is the single largest PHP-level perf win, and it is often misconfigured.
 
 - Confirm OPcache is enabled for web requests (check `phpinfo()` or a Site Health module).
-- Confirm `opcache.memory_consumption` is not exhausted. A full cache silently degrades — old entries get evicted and re-compiled on each request.
-- Confirm `opcache.max_accelerated_files` is large enough for your codebase (WordPress core alone has ~3,000 PHP files; a heavy WooCommerce site can pass 30,000).
+- Confirm `opcache.memory_consumption` is not exhausted. A full cache silently degrades — new scripts are compiled on every request until OPcache restarts.
+- Confirm `opcache.max_accelerated_files` is large enough for your codebase (WordPress core alone has about 1,400 PHP files, without themes and plugins; a heavy WooCommerce site can pass 30,000).
 - Set `opcache.validate_timestamps` based on your deploy workflow: leave it on (with a sane `revalidate_freq`) for hosts where files change in place; turn it off only if you reset OPcache as part of deploys.
 
 ```ini
@@ -488,7 +500,7 @@ PHP workers (php-fpm pool size, Apache MPM workers, etc.) set the concurrency ce
 
 ### PHP version
 
-Use a supported PHP version. WordPress 7.0 raises the minimum supported PHP version to 7.4.0, while PHP 8.3 remains the recommended baseline for modern performance work; PHP 8.3/8.4 generally provide meaningful performance and security wins over 7.x without WordPress code changes. Older PHP is slower, less secure, and increasingly unsupported by plugin authors.
+Use a supported PHP version. WordPress 7.2 requires PHP 7.4 or higher. WordPress.org recommends PHP 8.3 or greater, and MariaDB 10.11 or MySQL 8.4 or greater. PHP 8.3/8.4 generally provide meaningful performance and security wins over 7.x without WordPress code changes. Older PHP is slower, less secure, and increasingly unsupported by plugin authors.
 
 ---
 
@@ -527,7 +539,7 @@ If neither command nor package install is available (common on managed hosts), f
 ```bash
 wp profile stage --url="https://example.com/target/"
 wp profile hook --url="https://example.com/target/" --all
-wp doctor check
+wp doctor check --all
 ```
 
 ### Plugin-stack guidance
@@ -624,7 +636,7 @@ SELECT * FROM wp_posts WHERE post_title LIKE '%WordPress%';
 SELECT * FROM wp_posts WHERE post_title LIKE 'WordPress%';
 ```
 
-The second form is more index-friendly than a leading wildcard, but serious search workloads should usually move to dedicated search infrastructure.
+A prefix search can use an index only on an indexed column, and core has no index on `post_title`. Serious search workloads should usually move to dedicated search infrastructure.
 
 ### `EXPLAIN`
 
@@ -659,7 +671,7 @@ Autoloaded options are loaded early and can affect every request.
 
 ### What changed in WordPress 6.6
 
-Before WordPress 6.6 (June 2024), the `wp_options.autoload` column held one of two string values: `'yes'` or `'no'`. As of WordPress 6.6, newly written options use a richer vocabulary:
+Before WordPress 6.6 (July 2024), the `wp_options.autoload` column held one of two string values: `'yes'` or `'no'`. As of WordPress 6.6, newly written options use a richer vocabulary:
 
 | Value | Meaning |
 |---|---|
@@ -675,7 +687,7 @@ Older `'yes'`/`'no'` rows still exist on upgraded sites and are treated as `'on'
 
 ### Review queries (6.6-aware)
 
-Old guidance filters a `WHERE autoload` filter that matches only `'yes'`. That misses everything written under the new vocabulary. Use this instead:
+Old guidance uses a `WHERE autoload` filter that matches only `'yes'`. That misses everything written under the new vocabulary. Use this instead:
 
 ```sql
 SELECT option_name, LENGTH(option_value) AS size, autoload
@@ -747,13 +759,13 @@ The `_timeout_` row stores the Unix epoch at which the transient expires. On Mul
 
 ### The falsey-value pitfall
 
-`get_transient()` returns `false` for both a cache miss **and** an expired transient. If the cached value itself can legitimately be `false`, `0`, an empty string, or `null`, you cannot distinguish a hit from a miss using the return value alone. Wrap the value or use a sentinel:
+`get_transient()` returns `false` for both a cache miss **and** an expired transient. If the cached value itself can legitimately be `false`, you cannot distinguish a hit from a miss using the return value alone. Without a persistent object cache, types also change: `0` returns as `"0"`, and `false` and `null` return as an empty string. Wrap the value or use a sentinel:
 
 ```php
 $wrapped = get_transient( 'myplugin_result' );
 
 if ( false === $wrapped ) {
-    $value   = myplugin_compute();          // could legitimately be 0 or ''
+    $value   = myplugin_compute();          // could legitimately be false
     $wrapped = array( 'value' => $value );
     set_transient( 'myplugin_result', $wrapped, HOUR_IN_SECONDS );
 }
@@ -797,6 +809,7 @@ if ( false === $result ) {
 SELECT option_name, LENGTH(option_value) AS size, autoload
 FROM wp_options
 WHERE option_name LIKE '\_transient\_%'
+   OR option_name LIKE '\_site\_transient\_%'
 ORDER BY size DESC
 LIMIT 20;
 ```
@@ -805,7 +818,8 @@ LIMIT 20;
 SELECT COUNT(*) AS transient_rows,
        SUM(LENGTH(option_value)) AS transient_bytes
 FROM wp_options
-WHERE option_name LIKE '\_transient\_%';
+WHERE option_name LIKE '\_transient\_%'
+   OR option_name LIKE '\_site\_transient\_%';
 ```
 
 ### Object cache monitoring
@@ -826,7 +840,7 @@ Persistent object cache is valuable only if hit rates are healthy and memory pre
 WordPress works with both Redis and Memcached as persistent object cache backends, but the choice has practical consequences:
 
 - **Memcached** is a pure in-memory key/value store. Fast, simple, ephemeral. Eviction is LRU; there is no persistence and no advanced data structures. This is the historical default on WordPress VIP and similar enterprise platforms.
-- **Redis** offers richer data structures, optional persistence, pub/sub, atomic operations, and better introspection.
+- **Redis** offers richer data structures, optional persistence, pub/sub, more atomic operations, and better introspection.
 
 **Backend selection.** Use the host-supported `object-cache.php` drop-in first. Absent a platform constraint, Redis is generally a better match for WordPress workloads because of richer observability (per-key TTLs, hot-key detection), data structures useful for cache groups, and atomic operations used by some lock patterns. Memcached is appropriate when it is the platform-supported, well-instrumented default — switching backends has operational cost and should be justified by measured cache hit rate, latency, eviction, and failure behavior on the target host.
 
@@ -846,7 +860,7 @@ These lock patterns assume a **persistent object cache** with atomic add semanti
 
 Fallbacks when persistent object caching is not available:
 
-- Use a database-backed mutex or a short-lived transient/option lock, accepting the database-write cost and failure modes.
+- Use a database-backed mutex built on an atomic insert, such as the `INSERT IGNORE` in core’s `WP_Upgrader::create_lock()`, accepting the database-write cost and failure modes. `set_transient()` and `add_option()` check and then write, so two requests can both acquire the lock.
 - Use a platform-provided distributed lock service if the host offers one.
 - Use stale-while-revalidate: serve the previous value while a warmer regenerates asynchronously.
 - Pre-warm hot keys outside user requests with cron, deploy hooks, or scheduled actions.
@@ -951,10 +965,12 @@ Install an external runner. Pick the interval based on your shortest acceptable 
 */5 * * * * cd /path/to/site && wp cron event run --due-now --quiet
 ```
 
+On Multisite, add `--network` to run events for every site.
+
 Verify the runner is firing before changing `wp-config.php`:
 
 ```bash
-wp cron event list --due-now
+wp cron event list --next_run_relative=now
 # Check cron, PHP, and application logs for the runner invocation.
 ```
 
@@ -979,8 +995,6 @@ After setting the constant, confirm scheduled events continue to complete on tim
 Rollback: comment out the `DISABLE_WP_CRON` line, clear OPcache if needed, and confirm due events begin progressing again.
 
 Interval: Enterprise contexts often use `* * * * *` / every minute instead of `*/5 * * * *` / every five minutes. The right answer depends on what is scheduled. If you have second-counts-late jobs, run every minute; otherwise five minutes is the calmer default.
-
-### Review
 
 ## 17. `wp-config.php` as policy
 
@@ -1012,10 +1026,11 @@ define( 'WP_CACHE', true );
 The Heartbeat API powers admin features like autosave and dashboard widgets but polls aggressively. On large editorial sites it can be a real source of admin-side load.
 
 ```php
-// Slow Heartbeat on the frontend; keep it normal in the editor.
+// Hold Heartbeat to once a minute outside the post editor.
+// Trade-off: post lists show who is editing a post up to a minute late.
 add_filter( 'heartbeat_settings', function( $settings ) {
-    if ( ! is_admin() ) {
-        $settings['interval'] = 60;
+    if ( ! in_array( $GLOBALS['pagenow'], array( 'post.php', 'post-new.php' ), true ) ) {
+        $settings['minimalInterval'] = 60;
     }
     return $settings;
 } );
@@ -1025,13 +1040,15 @@ add_filter( 'heartbeat_settings', function( $settings ) {
 
 Unused on most modern sites. Disable if you do not use Jetpack, the WordPress mobile app, or remote-publishing clients.
 
+This filter disables only the methods that require authentication. To turn off the endpoint and pingbacks, block `xmlrpc.php` at the web server or CDN.
+
 ```php
 add_filter( 'xmlrpc_enabled', '__return_false' );
 ```
 
 ### Emojis and embeds
 
-Both inject scripts and styles on the frontend. Removable on sites that don’t need them; the savings are small but cumulative.
+Emojis add a script and styles; embed discovery adds `<link>` tags. Removable on sites that don’t need them; the savings are small but cumulative.
 
 ```php
 remove_action( 'wp_head', 'print_emoji_detection_script', 7 );
@@ -1077,7 +1094,7 @@ if ( false === $recent_posts_html ) {
 echo $recent_posts_html;
 ```
 
-Invalidate this cache group or version the key on relevant source changes, such as `save_post` for content-backed fragments.
+Invalidate this cache group (with `wp_cache_flush_group()`, where `wp_cache_supports( 'flush_group' )` returns true) or version the key on relevant source changes, such as `save_post` for content-backed fragments.
 
 **Cache-key safety checklist for fragment / partial-output caching**
 
@@ -1110,7 +1127,7 @@ Guidance:
 - Pick cache keys that include only the variables that actually change output.
 - Set an expiration that matches freshness requirements; invalidate on relevant `save_post` / data-change hooks if necessary.
 - Never cache personalized fragments under a shared key. If the fragment must vary per user, use a per-user key only after reviewing privacy, cardinality, TTL, and invalidation behavior.
-- Use cache groups (`'page_fragments'` above) to make targeted flushes possible.
+- Use cache groups (`'page_fragments'` above) to make targeted flushes possible with `wp_cache_flush_group()`, where `wp_cache_supports( 'flush_group' )` returns true.
 
 ## 19. Frontend and browser performance
 
@@ -1119,7 +1136,7 @@ A fast origin response does not guarantee a fast experience.
 ### Core Web Vitals thresholds
 
 | Metric | Good | Needs improvement | Poor |
-|---|---:|---:|---:|
+|----------------|-------:|----------:|-------:|
 | LCP — Largest Contentful Paint | <= 2.5 s | 2.5–4.0 s | > 4.0 s |
 | INP — Interaction to Next Paint | <= 200 ms | 200–500 ms | > 500 ms |
 | CLS — Cumulative Layout Shift | <= 0.1 | 0.1–0.25 | > 0.25 |
@@ -1253,34 +1270,34 @@ At scale:
 
 ---
 
-## 22. Current WordPress platform features and upgrade checks (verified against WordPress 7.0, 2026-06-14)
+## 22. Current WordPress platform features and upgrade checks (verified against WordPress 7.2, 2026-12-27)
 
 This section collects current WordPress Core and Performance Lab capabilities that affect a 2026 performance stack. Use it as an upgrade-check companion to the layer-specific guidance above, not as a separate appendix of optional add-ons.
 
-Last verified against WordPress 7.0 on 2026-06-14.
+Last verified against WordPress 7.2 on 2026-12-27.
 
-### Performance Lab feature plugins (verified against the plugin directory on 2026-06-14)
+### Performance Lab feature plugins (verified against the plugin directory on 2026-12-27)
 
 [Performance Lab](https://wordpress.org/plugins/performance-lab/) is the Core team's feature-plugin discovery and management layer. As features mature inside the Performance Lab ecosystem they either graduate into Core or remain as standalone plugins; the catalog rotates over time. Verify the current featured plugins on the Performance Lab plugin page before recommending any specific module.
 
-Featured plugins as of 2026-06-14 include:
+Featured plugins as of 2026-12-27 include:
 
 - **Embed Optimizer** — improves embeds that otherwise add third-party request and rendering cost.
 - **Enhanced Responsive Images** — refines responsive image sizing decisions, including lazy-loaded images.
 - **Image Placeholders** — formerly Dominant Color Images; uses a CSS background placeholder while an image loads.
 - **Image Prioritizer** — automates `fetchpriority` and related loading decisions for likely LCP candidates.
 - **Instant Back/Forward** — improves browser back/forward-cache behavior where applicable.
-- **Modern Image Formats** — formerly named for WebP uploads; stores additional WebP/AVIF versions of uploaded images and serves modern formats to supporting browsers.
-- **Optimization Detective** — opt-in real-user measurement that informs Core/Performance Lab decisions; dependency for some other featured plugins.
+- **Modern Image Formats** — formerly named for WebP uploads; generates WebP or AVIF sizes for new uploads; original-format fallbacks are optional.
+- **Optimization Detective** — collects real-user measurements to optimize your own pages; dependency for some other featured plugins.
 - **Performant Translations**, **Speculative Loading**, and **View Transitions — experimental** — additional featured plugins whose relevance depends on the site and rollout risk.
 
 Recommendation: evaluate Performance Lab on staging, look at the current Featured Plugins list at the verification time, and adopt specific plugins by name only when they match the site's documented performance need. The catalog changes over time; for example, Performance Lab 4.1.0 removed Web Worker Offloading from the featured list.
 
 ### Speculation Rules / Speculative Loading (Core in WordPress 6.8)
 
-WordPress 6.8 (April 2025) merged speculative-loading support into Core via the [Speculation Rules API](https://make.wordpress.org/core/2025/03/06/speculative-loading-in-6-8/). Core's effective default is **`prefetch`** with **`conservative`** eagerness, enabled on frontend requests only when pretty permalinks are on and the user is logged out. Core does not ship a dedicated settings UI for speculation rules in 6.8; customization happens through filters such as `wp_speculation_rules_configuration` and `wp_load_speculation_rules`, plus block-level CSS classes like `no-prefetch` and `no-prerender`.
+WordPress 6.8 (April 2025) merged speculative-loading support into Core via the [Speculation Rules API](https://make.wordpress.org/core/2025/03/06/speculative-loading-in-6-8/). Core's effective default is **`prefetch`** with **`conservative`** eagerness, enabled on frontend requests only when pretty permalinks are on and the user is logged out. Since 7.1, a host can change the default with `WP_SPECULATIVE_LOADING_DEFAULT_MODE` and `WP_SPECULATIVE_LOADING_DEFAULT_EAGERNESS`, so check the rendered rules. Core does not ship a dedicated settings UI for speculation rules in 6.8; customization happens through hooks such as `wp_speculation_rules_configuration` and `wp_load_speculation_rules`, plus block-level CSS classes like `no-prefetch` and `no-prerender`.
 
-The standalone [Speculative Loading plugin](https://wordpress.org/plugins/speculation-rules/) extends Core with a plugin-provided admin screen and more aggressive modes, including `prerender`. When you opt into prerender, audit analytics SDKs for prerender-aware behavior and confirm that prerendered visits do not double-count or fire third-party scripts on hidden documents.
+The standalone [Speculative Loading plugin](https://wordpress.org/plugins/speculation-rules/) adds an admin screen and defaults to `prerender` with `moderate` eagerness. With prerender active, audit analytics SDKs for prerender-aware behavior and confirm that prerendered visits do not double-count or fire third-party scripts on hidden documents.
 
 Enterprise considerations: edge cache hit ratio can rise on sites with predictable navigation patterns because prefetches may hit cache before the eventual navigation. Confirm session-keyed and personalized pages are excluded from speculative loading with Core filters, `no-prefetch` / `no-prerender` classes, or plugin-provided exclusion controls. Do not use older `data-prefetch="false"` wording as the recommended Core opt-out mechanism.
 
@@ -1300,7 +1317,7 @@ Treat this as a delta inventory, not a substitute for measurement: verify impact
 
 ### WordPress 7.0 performance and compatibility deltas
 
-WordPress 7.0 was released on May 20, 2026 and was the current active branch verified on 2026-06-14. The most relevant 7.0 changes for this performance guide are compatibility and operational-risk changes rather than a single universal speed feature:
+WordPress 7.0 was released on May 20, 2026 and has since been followed by 7.1 and 7.2. The most relevant 7.0 changes for this performance guide are compatibility and operational-risk changes rather than a single universal speed feature:
 
 - **PHP support baseline:** WordPress 7.0 drops support for PHP 7.2 and 7.3. The new minimum supported PHP version is 7.4.0, while PHP 8.3 remains the recommended baseline for modern performance work. For performance work, treat PHP 7.4 as a compatibility floor, not an optimization target; benchmark on the production-intended PHP 8.x runtime when possible.
 - **AI Client, Client-side Abilities, and Connectors:** WordPress 6.9 introduced the server-side Abilities API as an AI-building-block foundation. WordPress 7.0 adds the WP AI Client, client-side Abilities package, and a Connectors screen/API. These features are infrastructure and extensibility surfaces, not automatic frontend performance improvements. If a site enables AI-backed workflows, MCP adapter/connectors, or connector plugins, include external API latency, timeout behavior, credential scoping, caching, and background processing in the performance review.
@@ -1309,7 +1326,20 @@ WordPress 7.0 was released on May 20, 2026 and was the current active branch ver
 
 Treat 7.0 guidance as an upgrade-review prompt: verify plugin/theme compatibility, PHP runtime behavior, admin/editor regressions, and any AI/connector network paths with measurements from the target environment.
 
-### Auto-image-sizes and `fetchpriority`
+### WordPress 7.1 and 7.2 performance deltas
+
+WordPress 7.1 was released on August 19, 2026, and 7.2 on December 8, 2026. The changes most relevant to this guide are:
+
+- **Admin scripts and styles are no longer concatenated (7.2).** `load-scripts.php` and `load-styles.php` return 410 Gone, and `CONCATENATE_SCRIPTS`, `COMPRESS_SCRIPTS`, `COMPRESS_CSS`, and `ENFORCE_GZIP` have no effect. Serve admin assets over HTTP/2 or HTTP/3, with compression set at the web server or CDN.
+- **Core prefetches the next admin screen’s assets (7.2).** The login screen, Dashboard, and post lists prefetch the scripts and styles the next screen needs. The browser reuses them only while its cached copy is fresh, so set `Cache-Control` for static files in `wp-admin` and `wp-includes`. The `wp_prefetch_admin_assets` filter changes or disables the list.
+- **Image processing moves to the browser (7.1 and 7.2).** Supported Chromium browsers resize and convert uploads before sending them, in the block editor from 7.1, and in the Media Library grid, Add New Media File screen, and media modal from 7.2. Each image size arrives as its own REST request. Keep server image capacity for other browsers, WP-CLI, and imports. A Content-Security-Policy without `worker-src 'self' blob:` sends processing back to the server.
+- **Hosts can change the speculative loading default (7.1).** See “Speculation Rules / Speculative Loading” above.
+- **The post editor is always iframed (7.1).** Re-test custom blocks and editor extensions.
+- **`/random/` redirects to a random post (7.2).** The response must not be cached at the edge. Return `false` from `wp_enable_random_content_redirect`, then flush rewrite rules, to turn it off.
+
+Autoloading, transients, and WP-Cron timing did not change in 7.1 or 7.2.
+
+### `fetchpriority` and the LCP image
 
 WP 6.3+ adds `fetchpriority="high"` to the LCP image when it can identify one (typically the first large in-content image). For most sites this removes the need for manual LCP preload — verify in DevTools before adding a preload yourself.
 
@@ -1422,7 +1452,7 @@ If neither command nor package install is available (common on managed hosts), f
 
 - Query Monitor (useful across both general and enterprise guide contexts);
 - WP-CLI profile (`wp profile stage`, `wp profile hook`) when the package is available;
-- WP-CLI doctor (`wp doctor check`) when the package is available;
+- WP-CLI doctor (`wp doctor check --all`) when the package is available;
 - PHP logs;
 - custom timers;
 - New Relic/APM;
@@ -1641,6 +1671,8 @@ A performance pass is not communicated by score deltas alone. Frame the work as:
 - [WordPress 6.9 Frontend Performance Field Guide](https://make.wordpress.org/core/2025/11/18/wordpress-6-9-frontend-performance-field-guide/)
 - [WordPress 6.9 Field Guide](https://make.wordpress.org/core/2025/11/25/wordpress-6-9-field-guide/)
 - [WordPress 7.0 Field Guide](https://make.wordpress.org/core/2026/05/14/wordpress-7-0-field-guide/)
+- [WordPress 7.1 Field Guide](https://make.wordpress.org/core/2026/08/05/wordpress-7-1-field-guide/)
+- [WordPress 7.2 Field Guide](https://make.wordpress.org/core/2026/11/20/wordpress-7-2-field-guide/)
 - [Dropping support for PHP 7.2 and 7.3](https://make.wordpress.org/core/2026/01/09/dropping-support-for-php-7-2-and-7-3/)
 - [Real-time collaboration will not ship in WordPress 7.0](https://make.wordpress.org/core/2026/05/08/rtc-removed-from-7-0/)
 - [WordPress release archive](https://wordpress.org/download/releases/)
@@ -1658,8 +1690,8 @@ A performance pass is not communicated by score deltas alone. Frame the work as:
 - [web.dev — Interaction to Next Paint](https://web.dev/articles/inp)
 - [web.dev — Defining Core Web Vitals thresholds](https://web.dev/articles/defining-core-web-vitals-thresholds)
 - [`web-vitals` JavaScript library](https://github.com/GoogleChrome/web-vitals)
-- [MDN — Critical rendering path](https://developer.mozilla.org/en-US/docs/Web/Performance/Critical_rendering_path)
-- [MDN — `font-display`](https://developer.mozilla.org/en-US/docs/Web/CSS/@font-face/font-display)
+- [MDN — Critical rendering path](https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/Critical_rendering_path)
+- [MDN — `font-display`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@font-face/font-display)
 
 ### Advanced Admin Handbook PR
 

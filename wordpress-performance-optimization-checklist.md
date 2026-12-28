@@ -2,10 +2,12 @@
 
 
 > **Status:** Released
-> **Version:** 1.1
-> **Date:** 14 June 2026
+> **Version:** 1.2
+> **Date:** 27 December 2026
 > **General Editor:** Dan Knauss
-> **Currency:** Last verified against WordPress 7.0 on 2026-06-14.
+> **Currency:** Last verified against WordPress 7.2 on 2026-12-27.
+
+> **Acknowledgements:** This checklist began as notes on Remkus de Vries’ **[Make WordPress Fast](https://withinwp.com/courses/make-wordpress-fast/)** course for the Within WordPress Guild. It also draws on Automattic/WordPress VIP Learn’s **[Enterprise WordPress Performance](https://learn.wpvip.com/course/enterprise-performance/)** course and has been checked against WordPress core and WordPress.org documentation.
 
 A practical, operations-oriented guide for improving WordPress performance without guessing. Work through this in order: measure first, reduce unnecessary work, cache safely, optimize delivery, then verify with the same measurements.
 
@@ -92,7 +94,7 @@ If neither command nor package install is available (common on managed hosts), f
 ```bash
 wp profile stage --url="https://example.com/target-page/"
 wp profile hook --url="https://example.com/target-page/"
-wp doctor check
+wp doctor check --all
 ```
 
 - [ ] If Query Monitor is available, inspect:
@@ -108,7 +110,7 @@ Record baseline values in two small tables. Page-render routes can have Core Web
 Page-render baseline:
 
 | Target | State | TTFB | LCP | INP | CLS | Cache status | Notes |
-|---|---:|---:|---:|---:|---:|---|---|
+|-------|-------:|----:|---:|---:|---:|-------|-----|
 | `/` | logged out, warm cache |  |  |  |  |  |  |
 | `/shop/` | logged out, warm cache |  |  |  |  |  |  |
 | Other key page routes |  |  |  |  |  |  |  |
@@ -116,7 +118,7 @@ Page-render baseline:
 Server / API route baseline:
 
 | Target | State | TTFB | Payload size | Cache status | Notes |
-|---|---:|---:|---:|---|---|
+|----------------|-------:|----:|------:|-------|-----|
 | `/wp-json/...` | logged in/out |  |  |  |  |
 | `/wp-admin/admin-ajax.php?action=...` | varies |  |  |  |  |
 | Other dynamic endpoints |  |  |  |  |  |
@@ -184,8 +186,9 @@ curl -w "namelookup:%{time_namelookup} connect:%{time_connect} tls:%{time_appcon
 Good hosting reduces the amount of work WordPress has to fight through.
 
 - [ ] Confirm adequate PHP workers for traffic and dynamic pages.
-- [ ] Use a supported PHP version and modern database version. WordPress 7.0 requires PHP 7.4.0 or higher; PHP 8.3 remains the recommended baseline for modern performance work.
+- [ ] Use a supported PHP version and modern database version. WordPress 7.2 requires PHP 7.4 or higher. WordPress.org recommends PHP 8.3 or greater, and MariaDB 10.11 or MySQL 8.4 or greater.
 - [ ] Enable PHP OPcache.
+- [ ] Enable gzip or Brotli at the web server or CDN. WordPress 7.2 ignores its old script-compression constants.
 - [ ] Verify memory limits are sufficient but not hiding runaway code.
 - [ ] Check error logs for repeated warnings, fatals, retries, or timeouts.
 - [ ] Confirm server-level page cache or CDN cache integration.
@@ -269,11 +272,11 @@ A CDN helps when it caches the right assets and avoids unnecessary trips to orig
   - [ ] CSS
   - [ ] JavaScript
   - [ ] fonts
-- [ ] Confirm immutable/static assets have long cache lifetimes.
+- [ ] Confirm immutable/static assets have long cache lifetimes, including `wp-admin` and `wp-includes` files, which 7.2 prefetches for the next admin screen.
 - [ ] Use file versioning or hashed filenames for assets that change.
 - [ ] Configure HTML cache rules intentionally; do not rely on defaults blindly.
 - [ ] Track cache hit ratio.
-- [ ] Account for WordPress 6.8+ speculative loading: Core prefetches conservatively for logged-out frontend navigation when eligible, while prerender requires opt-in/plugin/custom configuration. Exclude authenticated, cart/checkout, preview, session-keyed, and personalized paths before widening speculation rules.
+- [ ] Account for WordPress 6.8+ speculative loading: Core prefetches conservatively for logged-out frontend navigation when eligible, while prerender requires opt-in/plugin/custom configuration. Since 7.1, a host can change the default with `WP_SPECULATIVE_LOADING_DEFAULT_MODE` and `WP_SPECULATIVE_LOADING_DEFAULT_EAGERNESS`, so check the rendered rules. Exclude authenticated, cart/checkout, preview, session-keyed, and personalized paths before widening speculation rules.
 - [ ] Investigate low hit ratio:
   - [ ] too many query strings
   - [ ] unnecessary cookies
@@ -343,7 +346,7 @@ Autoloaded options:
 
 Useful SQL inspection examples (updated for WordPress 6.6+):
 
-> **Note:** As of WordPress 6.6 (June 2024), the `autoload` column can hold five values: `'on'`, `'off'`, `'auto'`, `'auto-on'`, `'auto-off'`. Older rows still use `'yes'`/`'no'`. Filters that only look for `'yes'` miss everything written under the new vocabulary. The queries below cover both. Site Health also warns when total autoloaded option size crosses the current threshold, so include that warning in routine performance review.
+> **Note:** As of WordPress 6.6 (July 2024), the `autoload` column can hold five values: `'on'`, `'off'`, `'auto'`, `'auto-on'`, `'auto-off'`. Older rows still use `'yes'`/`'no'`. Filters that only look for `'yes'` miss everything written under the new vocabulary. The queries below cover both. Site Health also warns when total autoloaded option size crosses the current threshold, so include that warning in routine performance review.
 
 ```sql
 SELECT option_name, LENGTH(option_value) AS size, autoload
@@ -440,10 +443,11 @@ Images are often the largest contributor to LCP and page weight.
 - [ ] Serve correctly sized images using `srcset` and `sizes`.
 - [ ] Compress images appropriately.
 - [ ] Use modern formats where supported: WebP or AVIF. When using the Performance Lab ecosystem, evaluate **Modern Image Formats** and related image feature plugins on staging before production rollout.
+- [ ] On 7.1+, test uploads in Chromium and in Firefox or Safari. Chromium resizes images in the browser; the others use the server.
 - [ ] Set explicit width/height to avoid layout shift.
 - [ ] Lazy-load below-the-fold images.
 - [ ] Avoid huge background images for critical hero content unless intentionally optimized.
-- [ ] Preload only the true critical LCP image when needed. WordPress 6.3+ can add `fetchpriority="high"` to the detected LCP image; verify generated markup before adding manual hero preloads.
+- [ ] Preload only the true critical LCP image when needed. WordPress 6.3+ can add `fetchpriority="high"` to the image it guesses is the LCP element; verify generated markup before adding manual hero preloads.
 
 Example:
 
@@ -477,7 +481,7 @@ JavaScript:
 - [ ] Defer non-critical scripts.
 - [ ] Delay third-party scripts until interaction when appropriate.
 - [ ] Avoid long main-thread tasks.
-- [ ] Re-test admin/editor workflows after WordPress 7.0 upgrades, especially sites with custom blocks, editor plugins, heavy Font Library use, or workflows affected by the modernized dashboard and iframed editor.
+- [ ] Re-test admin/editor workflows after WordPress 7.x upgrades, especially sites with custom blocks, editor plugins, heavy Font Library use, or workflows affected by the modernized dashboard, the always-iframed post editor (7.1+), or unconcatenated admin assets (7.2+).
 - [ ] Split heavy functionality by page/template.
 - [ ] Prevent duplicate libraries from loading.
 
@@ -559,7 +563,7 @@ Default WordPress behavior is safe and flexible, but not always optimal for ever
 - [ ] Disable XML-RPC if not needed.
 - [ ] Move WP-Cron to real server cron on production/high-traffic sites.
 - [ ] Confirm debug settings are production-safe.
-- [ ] Keep core, plugins, and themes updated after testing. Treat WordPress 7.0 as the current compatibility baseline and test upgrades against the production-intended PHP 8.x runtime when possible.
+- [ ] Keep core, plugins, and themes updated after testing. Treat WordPress 7.2 as the current compatibility baseline and test upgrades against the production-intended PHP 8.x runtime when possible.
 
 Production `wp-config.php` review:
 
@@ -597,10 +601,12 @@ Server cron example:
 */5 * * * * cd /path/to/site && wp cron event run --due-now --quiet
 ```
 
+On Multisite, add `--network` to run events for every site.
+
 Verify before changing `wp-config.php`:
 
 ```bash
-wp cron event list --due-now
+wp cron event list --next_run_relative=now
 # Check cron logs, PHP logs, or host scheduler logs for successful runs.
 ```
 
@@ -788,6 +794,8 @@ A performance optimization pass is done when:
 - [WordPress 6.9 Frontend Performance Field Guide](https://make.wordpress.org/core/2025/11/18/wordpress-6-9-frontend-performance-field-guide/)
 - [WordPress 6.9 Field Guide](https://make.wordpress.org/core/2025/11/25/wordpress-6-9-field-guide/)
 - [WordPress 7.0 Field Guide](https://make.wordpress.org/core/2026/05/14/wordpress-7-0-field-guide/)
+- [WordPress 7.1 Field Guide](https://make.wordpress.org/core/2026/08/05/wordpress-7-1-field-guide/)
+- [WordPress 7.2 Field Guide](https://make.wordpress.org/core/2026/11/20/wordpress-7-2-field-guide/)
 - [Dropping support for PHP 7.2 and 7.3](https://make.wordpress.org/core/2026/01/09/dropping-support-for-php-7-2-and-7-3/)
 - [Real-time collaboration will not ship in WordPress 7.0](https://make.wordpress.org/core/2026/05/08/rtc-removed-from-7-0/)
 - [WordPress release archive](https://wordpress.org/download/releases/)

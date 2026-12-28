@@ -2,10 +2,10 @@
 
 
 > **Status:** Released
-> **Version:** 1.1
-> **Date:** 14 June 2026
+> **Version:** 1.2
+> **Date:** 27 December 2026
 > **General Editor:** Dan Knauss
-> **Currency:** API behavior and operational guidance last reviewed for WordPress 7.0 on 2026-06-14.
+> **Currency:** API behavior and operational guidance last reviewed for WordPress 7.2 on 2026-12-27.
 
 A practical reference for understanding how the WordPress Transients API behaves with and without a persistent object cache, and how that affects performance, database growth, and enterprise-scale WordPress operations.
 
@@ -21,7 +21,7 @@ WordPress transients are a temporary caching API. They are often described as �
 
 ### Acknowledgements
 
-This document has been checked against WordPress core behavior and official WordPress.org developer/administration documentation, including the **WordPress.org Advanced Administration Handbook**. It is also informed by and compared with Automattic/WordPress VIP Learn’s **Enterprise WordPress Performance** course and Remkus de Vries’ **Make WordPress Fast** course for the Within WordPress Guild. Community discussions around WordPress.org developer documentation on transients, object caching, cache bootstrap behavior, the Options API, and modern Core performance features have informed this document as well.
+This document has been checked against WordPress core behavior and official WordPress.org developer/administration documentation, including the **WordPress.org Advanced Administration Handbook**. It is also informed by and compared with Automattic/WordPress VIP Learn’s **[Enterprise WordPress Performance](https://learn.wpvip.com/course/enterprise-performance/)** course and Remkus de Vries’ **[Make WordPress Fast](https://withinwp.com/courses/make-wordpress-fast/)** course for the Within WordPress Guild. Community discussions around WordPress.org developer documentation on transients, object caching, cache bootstrap behavior, the Options API, and modern Core performance features have informed this document as well.
 
 ---
 
@@ -47,7 +47,7 @@ if ( false === $result ) {
 }
 ```
 
-Important detail: `get_transient()` returns `false` when the transient is missing or expired. If the cached value itself may be falsey, such as `0`, an empty string, or `false`, code must distinguish a cache miss from a valid falsey value.
+Important detail: `get_transient()` returns `false` when the transient is missing or expired. If the cached value itself may be `false`, code must distinguish a cache miss from a valid value.
 
 ---
 
@@ -64,7 +64,7 @@ _transient_{name}
 _transient_timeout_{name}
 ```
 
-For network-wide transients on Multisite, analogous site transient keys are used.
+For network-wide transients on Multisite, analogous `_site_transient_*` keys are stored in `wp_sitemeta`.
 
 These option rows are not autoloaded when the transient has an expiration, so they grow the options table but not the autoload footprint loaded on every request. Transients set without an expiration are autoloaded — one more reason to always set an explicit expiration.
 
@@ -167,7 +167,7 @@ if ( false === $data ) {
         'timeout' => 3,
     ) );
 
-    if ( is_wp_error( $response ) ) {
+    if ( is_wp_error( $response ) || 200 !== wp_remote_retrieve_response_code( $response ) ) {
         return array();
     }
 
@@ -261,7 +261,7 @@ These lock patterns assume a **persistent object cache** with atomic add semanti
 
 Fallbacks when persistent object caching is not available:
 
-- Use a database-backed mutex or a short-lived transient/option lock, accepting the database-write cost and failure modes.
+- Use a database-backed mutex built on an atomic insert, such as the `INSERT IGNORE` in core’s `WP_Upgrader::create_lock()`, accepting the database-write cost and failure modes. `set_transient()` and `add_option()` check and then write, so two requests can both acquire the lock.
 - Use a platform-provided distributed lock service if the host offers one.
 - Use stale-while-revalidate: serve the previous value while a warmer regenerates asynchronously.
 - Pre-warm hot keys outside user requests with cron, deploy hooks, or scheduled actions.
@@ -310,6 +310,7 @@ Useful inspection query:
 SELECT option_name, LENGTH(option_value) AS size, autoload
 FROM wp_options
 WHERE option_name LIKE '\_transient\_%'
+   OR option_name LIKE '\_site\_transient\_%'
 ORDER BY size DESC
 LIMIT 20;
 ```
@@ -320,7 +321,8 @@ Total transient footprint estimate:
 SELECT COUNT(*) AS transient_rows,
        SUM(LENGTH(option_value)) AS transient_bytes
 FROM wp_options
-WHERE option_name LIKE '\_transient\_%';
+WHERE option_name LIKE '\_transient\_%'
+   OR option_name LIKE '\_site\_transient\_%';
 ```
 
 Expired transient cleanup is maintenance, not a guaranteed performance fix. If transients constantly rebuild and repopulate the table, the root issue is likely the caching strategy or lack of persistent object cache.
@@ -366,7 +368,7 @@ Poor candidates:
 |---|---|---|
 | Permanent site setting | Options API | Durable configuration storage |
 | Temporary value with expiration and database fallback | Transients API | Portable across environments |
-| Temporary value only for current request | Static variable or runtime object cache | Avoids unnecessary persistence |
+| Temporary value only for current request | Static variable or a non-persistent object cache group | Avoids unnecessary persistence |
 | Cross-request cache on known persistent object-cache environment | `wp_cache_*` or Transients API | Avoids repeated database work |
 | Large/searchable structured data | Custom table or search index | Avoids abusing `wp_options`/post meta |
 | Heavy search/filtering | Elasticsearch/OpenSearch or custom indexed storage | Better scaling characteristics |
@@ -456,7 +458,7 @@ No. Transients with an expiration are not autoloaded. Only transients set withou
 ## References
 
 - [WordPress.org Developer Docs: Transients API](https://developer.wordpress.org/apis/transients/)
-- [WordPress Developer Blog: An introduction to the Transients API](https://developer.wordpress.org/news/2024/06/11/an-introduction-to-the-transients-api/)
+- [WordPress Developer Blog: An introduction to the Transients API](https://developer.wordpress.org/news/2024/06/an-introduction-to-the-transients-api/)
 - [WordPress.org Developer Docs: `get_transient()`](https://developer.wordpress.org/reference/functions/get_transient/)
 - [WordPress.org Developer Docs: `set_transient()`](https://developer.wordpress.org/reference/functions/set_transient/)
 - [WordPress.org Developer Docs: `WP_Object_Cache`](https://developer.wordpress.org/reference/classes/wp_object_cache/)
