@@ -1,6 +1,6 @@
 # Current Metrics
 
-Last updated: 2026-06-14
+Last updated: 2026-12-27
 
 ## Repository
 
@@ -28,10 +28,10 @@ Last updated: 2026-06-14
 ## Generated artifact metadata
 
 - Status: Released
-- Versioning: per-document manifest values (`DEVELOPER_REFERENCE.md` 1.2; three companion guides 1.1; incident runbook 1.0)
+- Versioning: per-document manifest values (`DEVELOPER_REFERENCE.md` 1.3; three companion guides 1.2; incident runbook 1.1)
 - General Editor: Dan Knauss
 - PDF running heads: per-document titles
 - Stale inherited header check: passed locally on 2026-06-14
-- Source-sensitive currency: refreshed against WordPress 7.0 on 2026-06-14
+- Source-sensitive currency: refreshed against WordPress 7.2 on 2026-12-27
 
-> The generated PDF/DOCX/EPUB artifacts in the repository root still embed the prior `DRAFT` status and runbook version `0.1`; they must be regenerated with `npm run docs:generate` (Pandoc + XeLaTeX) to match the `Released` / runbook-1.0 source metadata above.
+> The PDF, DOCX, and EPUB files in the repository root were last built for the 1.0.0 release (2026-06-17). They must be regenerated to match the versions above.

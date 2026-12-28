@@ -27,7 +27,7 @@ The risk is greater than it looks because copy-pasting from a checklist is exact
 
 ### What we do instead
 
-Our guides reorder the steps: install the external cron runner first, verify it is firing (check `wp cron event list --due-now`, watch the runner's logs), then set the constant, then verify scheduled events still complete. We also include a rollback path (comment out the `define` line and clear OPcache) and a callout for Action Scheduler-heavy sites where cron backlog can build silently.
+Our guides reorder the steps: install the external cron runner first, verify it is firing (check `wp cron event list --next_run_relative=now`, watch the runner's logs), then set the constant, then verify scheduled events still complete. We also include a rollback path (comment out the `define` line and clear OPcache) and a callout for Action Scheduler-heavy sites where cron backlog can build silently.
 
 ### Plain-language takeaway
 
@@ -95,7 +95,7 @@ We borrow the precise paragraph from the standalone transients/object-cache refe
 
 ### What the source courses show
 
-Both courses prominently use `wp profile stage`, `wp profile hook`, and `wp doctor check` as first-line diagnostic commands, presented as if they're always available when WP-CLI is installed.
+Both courses prominently use `wp profile stage`, `wp profile hook`, and `wp doctor check` as first-line diagnostic commands, presented as if they're always available when WP-CLI is installed. (`wp doctor check` also needs `--all` or a check name; without one it stops with an error.)
 
 ### Why it's a problem
 
@@ -123,7 +123,7 @@ The Remkus operator checklist tells readers to "set large rarely-used options to
 
 ### Why it's a problem
 
-This was correct when the course was recorded. As of WordPress 6.6 (June 2024), the `autoload` column can hold one of five values: `'on'`, `'off'`, `'auto'`, `'auto-on'`, and `'auto-off'`. Old `'yes'`/`'no'` rows still exist on upgraded sites and are treated as `'on'`/`'off'`, but newly written rows use the new vocabulary. Queries that filter only on `'yes'` will silently miss a growing portion of autoloaded options as sites turn over.
+This was correct when the course was recorded. As of WordPress 6.6 (July 2024), the `autoload` column can hold one of five values: `'on'`, `'off'`, `'auto'`, `'auto-on'`, and `'auto-off'`. Old `'yes'`/`'no'` rows still exist on upgraded sites and are treated as `'on'`/`'off'`, but newly written rows use the new vocabulary. Queries that filter only on `'yes'` will silently miss a growing portion of autoloaded options as sites turn over.
 
 WordPress 6.4 also introduced first-class API functions (`wp_set_option_autoload()`, `wp_set_options_autoload()`) and a WP-CLI command (`wp option set-autoload`) for managing the autoload state without hand-editing the database column. The course's guidance is honest for its recording date but is now stale.
 

@@ -1,10 +1,12 @@
 # WordPress Performance Incident Runbook
 
 > **Status:** Released
-> **Version:** 1.0
-> **Date:** 14 June 2026
+> **Version:** 1.1
+> **Date:** 27 December 2026
 > **General Editor:** Dan Knauss
-> **Currency:** Last reviewed against WordPress 7.0 on 2026-06-14.
+> **Currency:** Last reviewed against WordPress 7.2 on 2026-12-27.
+
+> **Acknowledgements:** This runbook builds on the other four guides in the series, which draw on Automattic/WordPress VIP Learn’s **[Enterprise WordPress Performance](https://learn.wpvip.com/course/enterprise-performance/)** course, Remkus de Vries’ **[Make WordPress Fast](https://withinwp.com/courses/make-wordpress-fast/)** course for the Within WordPress Guild, and WordPress.org documentation.
 
 Use this runbook when a WordPress site has an active or suspected performance incident: elevated TTFB, low cache hit ratio, PHP worker saturation, database slowdown, object-cache failure, WP-Cron or Action Scheduler backlog, external API latency, or a Core Web Vitals regression that is materially affecting users.
 
@@ -81,6 +83,7 @@ Assumptions:
 - Do not disable plugins, change PHP versions, alter database indexes, or purge queues in production without rollback and approval.
 - Do not cache authenticated, personalized, cart/checkout, preview, or admin responses as public HTML.
 - Prefer bypassing, isolating, or rate-limiting one bad path over broad site-wide changes.
+- On 7.1+, one image upload can send many REST requests to `/wp-json/wp/v2/media/<id>/sideload`. Allow for this before rate-limiting REST paths.
 - Preserve evidence: save command output, timestamps, and before/after measurements.
 
 ## First 10 minutes
@@ -194,7 +197,7 @@ done
 
 grep -E '^(HTTP/|cache-control:|Cache-Control:|age:|Age:|x-cache|X-Cache|cf-cache-status|CF-Cache-Status|x-redirect-by|X-Redirect-By|set-cookie:|Set-Cookie:)' "$EVIDENCE_DIR"/headers-${INCIDENT_ID}-anon-*.txt || true
 
-wp "${WP_CLI_SITE_ARGS[@]}" cron event list --due-now
+wp "${WP_CLI_SITE_ARGS[@]}" cron event list --next_run_relative=now
 
 # WRITE — approval required. Optional cleanup; run only after incident lead approval.
 # This can add database load and remove evidence of transient churn.
@@ -259,6 +262,8 @@ if wp "${WP_CLI_SITE_ARGS[@]}" cli has-command profile; then
   echo "profile available"
   # Use WP_CLI_BASE_ARGS here because wp profile uses --url as the profiled request URL.
   # TARGET_URL must be the affected site URL, which also selects the correct multisite blog.
+  # /wp-admin/ URLs need --context=admin and profile bootstrap only; use APM or Query Monitor
+  # for the screen or AJAX handler. Add --user=<id> for logged-in paths.
   wp "${WP_CLI_BASE_ARGS[@]}" profile stage --url="$TARGET_URL"
   wp "${WP_CLI_BASE_ARGS[@]}" profile hook --url="$TARGET_URL" --all
 else
@@ -267,21 +272,22 @@ fi
 
 if wp "${WP_CLI_SITE_ARGS[@]}" cli has-command doctor; then
   echo "doctor available"
-  wp "${WP_CLI_SITE_ARGS[@]}" doctor check
+  wp "${WP_CLI_SITE_ARGS[@]}" doctor check --all
 else
   echo "doctor not installed"
 fi
 
 # Always safe baseline checks:
-wp "${WP_CLI_SITE_ARGS[@]}" plugin list --status=active
-wp "${WP_CLI_SITE_ARGS[@]}" theme list --status=active
+wp "${WP_CLI_SITE_ARGS[@]}" plugin list --status=active --status=active-network --skip-update-check
+wp "${WP_CLI_SITE_ARGS[@]}" theme list --status=active --status=parent --skip-update-check
 ```
 
 ### Expected Output
 
-- `wp profile stage` identifies whether bootstrap, main query, template, or shutdown dominates.
+- `wp profile stage` identifies whether bootstrap, main query, or template dominates.
 - `wp profile hook` identifies slow hooks/callbacks.
-- `wp doctor check` flags common foot-guns where available.
+- `wp doctor check --all` flags common foot-guns where available.
+- On 7.2+, admin assets load as separate files and `CONCATENATE_SCRIPTS` has no effect. For a slow admin screen, also check HTTP/2 or HTTP/3, compression, and `Cache-Control` for `wp-admin` and `wp-includes` files.
 - Active plugin/theme inventory supports rollback and ownership decisions.
 
 ### Rollback
@@ -297,7 +303,6 @@ curl -sS "${CURL_TIMEOUT_ARGS[@]}" "${CURL_AUTH_ARGS[@]}" -o "$EVIDENCE_DIR/body
 
 if ! grep -E "^HTTP/.* ${EXPECTED_STATUS}" "$EVIDENCE_DIR/headers-${INCIDENT_ID}-dynamic-verify.txt"; then
   echo "Unexpected status for authenticated/dynamic verification" >&2
-  exit 1
 fi
 # Optional body marker check for authenticated/admin/REST/AJAX responses:
 # grep -F "[CUSTOMIZE: expected body marker]" "$EVIDENCE_DIR/body-${INCIDENT_ID}-dynamic-verify.txt"
@@ -310,7 +315,7 @@ Expected: TTFB and total time improve for the same URL, user state, authenticati
 - Profiling points to a third-party plugin, theme, or external API without a safe local mitigation.
 - PHP workers are saturated or requests queue at the host level.
 - Admin/editor workflows are blocked for publishing, ecommerce, membership, or support teams.
-- WordPress 7.0 admin/editor compatibility issues are suspected after an upgrade.
+- WordPress 7.x admin/editor compatibility issues are suspected after an upgrade.
 
 ---
 
@@ -342,6 +347,9 @@ wp "${WP_CLI_SITE_ARGS[@]}" db query "SELECT option_name, LENGTH(option_value) A
 wp "${WP_CLI_SITE_ARGS[@]}" db query "SELECT SUM(LENGTH(option_value)) AS autoload_bytes FROM ${OPTIONS_TABLE} WHERE autoload IN ('yes', 'on', 'auto', 'auto-on');"
 
 wp "${WP_CLI_SITE_ARGS[@]}" db size --tables
+
+# Before any approved autoload change, record the current value.
+wp "${WP_CLI_SITE_ARGS[@]}" db query "SELECT option_name, autoload FROM ${OPTIONS_TABLE} WHERE option_name='[CUSTOMIZE: option_name]';"
 ```
 
 ### Expected Output
@@ -355,10 +363,8 @@ wp "${WP_CLI_SITE_ARGS[@]}" db size --tables
 If an approved autoload change is made, record the previous autoload value first and restore it if behavior regresses.
 
 ```bash
-# Read before changing.
-wp "${WP_CLI_SITE_ARGS[@]}" db query "SELECT option_name, autoload FROM ${OPTIONS_TABLE} WHERE option_name='[CUSTOMIZE: option_name]';"
-
-# ROLLBACK — approval required. Choose the previous value captured above, then uncomment.
+# ROLLBACK — approval required. Choose the previous value recorded under Commands, then uncomment.
+# Use `on` for a previous `auto` or `auto-on`, and `off` for `auto-off`. The stored label will differ.
 # wp "${WP_CLI_SITE_ARGS[@]}" option set-autoload "[CUSTOMIZE: option_name]" on
 ```
 
@@ -411,6 +417,9 @@ test -f "$WP_PATH/wp-content/object-cache.php" && echo "object-cache.php drop-in
 wp "${WP_CLI_SITE_ARGS[@]}" cache type || true
 wp "${WP_CLI_SITE_ARGS[@]}" cache get non_existing_key incident_probe || true
 
+# PLUGIN-DEPENDENT / READ-ONLY - uncomment if the Redis Object Cache plugin is in use:
+# wp "${WP_CLI_SITE_ARGS[@]}" redis status
+
 # WRITE — approval required. Optional cleanup; run only after incident lead approval.
 # This can add database load and remove evidence of transient churn.
 # wp "${WP_CLI_SITE_ARGS[@]}" transient delete --expired
@@ -428,7 +437,7 @@ Do not flush object cache as rollback. If optional expired-transient cleanup is 
 
 ```bash
 # PLUGIN-DEPENDENT / ROLLBACK — approval required. Uncomment only for the cache plugin in use:
-# wp "${WP_CLI_SITE_ARGS[@]}" redis status
+# WARNING: enable and disable both flush the Redis cache. Treat either as a global flush; incident lead approval required.
 # wp "${WP_CLI_SITE_ARGS[@]}" redis enable
 # wp "${WP_CLI_SITE_ARGS[@]}" redis disable
 ```
@@ -475,12 +484,12 @@ Identify whether due cron events, failed scheduled actions, or overlapping backg
 ### Commands
 
 ```bash
-wp "${WP_CLI_SITE_ARGS[@]}" cron event list --due-now
+wp "${WP_CLI_SITE_ARGS[@]}" cron event list --next_run_relative=now
 wp "${WP_CLI_SITE_ARGS[@]}" cron event list --fields=hook,next_run_relative,recurrence
 
 # PLUGIN-DEPENDENT / READ-ONLY - uncomment if Action Scheduler WP-CLI commands are available:
-# wp "${WP_CLI_SITE_ARGS[@]}" action-scheduler list --status=pending --per-page=20
-# wp "${WP_CLI_SITE_ARGS[@]}" action-scheduler list --status=failed --per-page=20
+# wp "${WP_CLI_SITE_ARGS[@]}" action-scheduler action list --status=pending --per_page=20
+# wp "${WP_CLI_SITE_ARGS[@]}" action-scheduler action list --status=failed --per_page=20
 ```
 
 ### Expected Output
@@ -501,14 +510,14 @@ If `DISABLE_WP_CRON` was added and the external runner is not working, remove or
 ### Verification
 
 ```bash
-wp "${WP_CLI_SITE_ARGS[@]}" cron event list --due-now
+wp "${WP_CLI_SITE_ARGS[@]}" cron event list --next_run_relative=now
 
 # WRITE — approval required. Running due events can send email, process queues,
 # call external services, and add PHP/database load. Prefer a specific known-safe
 # hook over all due events when possible.
 # wp "${WP_CLI_SITE_ARGS[@]}" cron event run "[CUSTOMIZE: hook_name]" --due-now
 # wp "${WP_CLI_SITE_ARGS[@]}" cron event run --due-now --quiet
-# wp "${WP_CLI_SITE_ARGS[@]}" cron event list --due-now
+# wp "${WP_CLI_SITE_ARGS[@]}" cron event list --next_run_relative=now
 ```
 
 Expected: read-only verification shows whether due events are decreasing under the normal runner. If approved cron execution is run, due events decrease or clear and business workflows such as scheduled posts, cleanup jobs, and ecommerce queues resume.
@@ -545,7 +554,11 @@ Identify whether external HTTP calls, WordPress 7.0 AI/connectors integrations, 
 ### Commands
 
 ```bash
-wp "${WP_CLI_SITE_ARGS[@]}" plugin list --status=active --fields=name,status,version,update
+wp "${WP_CLI_SITE_ARGS[@]}" plugin list --status=active --status=active-network --skip-update-check --fields=name,status,version
+
+# PLUGIN-DEPENDENT / READ-ONLY - uncomment to save an option before any approved change to it.
+# The saved file can contain API keys. Store it with the incident’s restricted evidence.
+# wp "${WP_CLI_SITE_ARGS[@]}" option get "[CUSTOMIZE: option_name]" --format=json > "$EVIDENCE_DIR/option-before.json"
 
 curl -sS "${CURL_TIMEOUT_ARGS[@]}" -o /dev/null -D "$EVIDENCE_DIR/headers-${INCIDENT_ID}-external.txt" \
   -w 'ttfb:%{time_starttransfer} total:%{time_total} code:%{http_code}\n' \
@@ -564,8 +577,7 @@ If an approved feature flag, connector setting, or plugin configuration change i
 
 ```bash
 # PLUGIN-DEPENDENT / ROLLBACK — approval required. Uncomment only for the specific plugin/feature flag in use:
-# wp "${WP_CLI_SITE_ARGS[@]}" option get "[CUSTOMIZE: option_name]"
-# wp "${WP_CLI_SITE_ARGS[@]}" option update "[CUSTOMIZE: option_name]" "[CUSTOMIZE: previous_value]"
+# wp "${WP_CLI_SITE_ARGS[@]}" option update "[CUSTOMIZE: option_name]" --format=json < "$EVIDENCE_DIR/option-before.json"
 ```
 
 ### Verification
