@@ -257,11 +257,11 @@ If many requests miss the same transient at once, they may all attempt to regene
 
 Use a lock when regenerating expensive values:
 
-These lock patterns assume a **persistent object cache** with atomic add semantics, such as Redis or Memcached via `wp-content/object-cache.php`. On default WordPress with no persistent object cache, `wp_cache_add()` is request-local: every concurrent request can "acquire" the lock simultaneously, so it provides no cross-request coordination. Confirm a persistent object cache is in place before relying on this pattern.
+These lock patterns assume a **persistent object cache** with atomic add semantics, such as Redis or Memcached via `wp-content/object-cache.php`. On default WordPress with no persistent object cache, `wp_cache_add()` is request-local: every concurrent request can "acquire" the lock simultaneously, so it provides no cross-request coordination. Confirm a persistent object cache is in place before relying on this pattern. Set the lock’s expiry longer than regeneration takes.
 
 Fallbacks when persistent object caching is not available:
 
-- Use a database-backed mutex built on an atomic insert, such as the `INSERT IGNORE` in core’s `WP_Upgrader::create_lock()`, accepting the database-write cost and failure modes. `set_transient()` and `add_option()` check and then write, so two requests can both acquire the lock.
+- Use a database-backed mutex: an atomic insert on a unique key, with takeover and release that check who owns the lock. Accept the database-write cost and failure modes. `set_transient()` and `add_option()` check and then write, so two requests can both acquire the lock. Core’s `WP_Upgrader::create_lock()` has the same gap once a lock expires.
 - Use a platform-provided distributed lock service if the host offers one.
 - Use stale-while-revalidate: serve the previous value while a warmer regenerates asynchronously.
 - Pre-warm hot keys outside user requests with cron, deploy hooks, or scheduled actions.
@@ -279,7 +279,7 @@ if ( false === $data ) {
     if ( $lock_acquired ) {
         $data = myplugin_generate_expensive_data();
         set_transient( $cache_key, $data, HOUR_IN_SECONDS );
-        wp_cache_delete( $lock_key, 'locks' );
+        // Let the lock expire. Deleting it here could remove another request's lock.
     } else {
         // Another request is regenerating the value.
         // Optionally return stale data, a fallback, or a lightweight default.

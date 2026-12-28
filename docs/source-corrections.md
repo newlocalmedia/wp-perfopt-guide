@@ -125,7 +125,7 @@ The Remkus operator checklist tells readers to "set large rarely-used options to
 
 This was correct when the course was recorded. As of WordPress 6.6 (July 2024), the `autoload` column can hold one of five values: `'on'`, `'off'`, `'auto'`, `'auto-on'`, and `'auto-off'`. Old `'yes'`/`'no'` rows still exist on upgraded sites and are treated as `'on'`/`'off'`, but newly written rows use the new vocabulary. Queries that filter only on `'yes'` will silently miss a growing portion of autoloaded options as sites turn over.
 
-WordPress 6.4 also introduced first-class API functions (`wp_set_option_autoload()`, `wp_set_options_autoload()`) and a WP-CLI command (`wp option set-autoload`) for managing the autoload state without hand-editing the database column. The course's guidance is honest for its recording date but is now stale.
+WordPress 6.4 also introduced first-class API functions (`wp_set_option_autoload()`, `wp_set_options_autoload()`) for managing the autoload state without hand-editing the database column. WP-CLI separately offers `wp option set-autoload`. The course's guidance is honest for its recording date but is now stale.
 
 ### What we do instead
 

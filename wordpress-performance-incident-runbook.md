@@ -27,8 +27,11 @@ export SITE_URL="[CUSTOMIZE: https://example.com]"
 export TARGET_URL="[CUSTOMIZE: https://example.com/problem-url/]"
 export GOOD_URL="[CUSTOMIZE: https://example.com/known-good-url/]"
 export INCIDENT_ID="[CUSTOMIZE: YYYYMMDD-short-name]"
-export EVIDENCE_DIR="./incident-${INCIDENT_ID}"
-mkdir -p "$EVIDENCE_DIR"
+# Evidence can contain credentials and private pages. This makes a new directory only you can open.
+# To continue in another shell, set EVIDENCE_DIR to the path printed here instead.
+EVIDENCE_DIR="$(mktemp -d "./incident-${INCIDENT_ID}.XXXXXX")" && export EVIDENCE_DIR \
+  && echo "Evidence: $EVIDENCE_DIR" \
+  || { EVIDENCE_DIR=/dev/null/none; echo "STOP: no evidence directory was created" >&2; false; }
 
 # SETUP / LOCAL WRITE: creates only the local evidence directory.
 # READ-ONLY: remaining setup commands inspect the selected WordPress site.
@@ -46,6 +49,8 @@ wp "${WP_CLI_SITE_ARGS[@]}" db query "SHOW TABLES LIKE '${OPTIONS_TABLE}';"
 COOKIE_JAR="[CUSTOMIZE: /path/to/auth-cookies.txt or empty]"
 AUTH_HEADER="[CUSTOMIZE: Authorization: Bearer token or empty]"
 EXPECTED_STATUS="[CUSTOMIZE: expected HTTP status, e.g. 200]"
+# Required for logged-in or personalized paths: an expired login can still return 200.
+EXPECTED_MARKER="[CUSTOMIZE: text only the expected user sees, or empty for anonymous checks]"
 CURL_AUTH_ARGS=()
 # CURL_AUTH_ARGS=(-b "$COOKIE_JAR")
 # CURL_AUTH_ARGS=(-H "$AUTH_HEADER")
@@ -272,7 +277,8 @@ fi
 
 if wp "${WP_CLI_SITE_ARGS[@]}" cli has-command doctor; then
   echo "doctor available"
-  wp "${WP_CLI_SITE_ARGS[@]}" doctor check --all
+  # Approval required: the update checks can write update data to the database.
+  # wp "${WP_CLI_SITE_ARGS[@]}" doctor check --all
 else
   echo "doctor not installed"
 fi
@@ -286,7 +292,7 @@ wp "${WP_CLI_SITE_ARGS[@]}" theme list --status=active --status=parent --skip-up
 
 - `wp profile stage` identifies whether bootstrap, main query, or template dominates.
 - `wp profile hook` identifies slow hooks/callbacks.
-- `wp doctor check --all` flags common foot-guns where available.
+- `wp doctor check --all`, if approved, flags common foot-guns.
 - On 7.2+, admin assets load as separate files and `CONCATENATE_SCRIPTS` has no effect. For a slow admin screen, also check HTTP/2 or HTTP/3, compression, and `Cache-Control` for `wp-admin` and `wp-includes` files.
 - Active plugin/theme inventory supports rollback and ownership decisions.
 
@@ -297,15 +303,15 @@ No rollback is required for profiling. If an approved mitigation disables a plug
 ### Verification
 
 ```bash
-curl -sS "${CURL_TIMEOUT_ARGS[@]}" "${CURL_AUTH_ARGS[@]}" -o "$EVIDENCE_DIR/body-${INCIDENT_ID}-dynamic-verify.txt" -D "$EVIDENCE_DIR/headers-${INCIDENT_ID}-dynamic-verify.txt" \
-  -w 'ttfb:%{time_starttransfer} total:%{time_total} code:%{http_code}\n' \
-  "$TARGET_URL"
-
-if ! grep -E "^HTTP/.* ${EXPECTED_STATUS}" "$EVIDENCE_DIR/headers-${INCIDENT_ID}-dynamic-verify.txt"; then
-  echo "Unexpected status for authenticated/dynamic verification" >&2
+if VERIFY_RESULT="$(curl -sS "${CURL_TIMEOUT_ARGS[@]}" "${CURL_AUTH_ARGS[@]}" -o "$EVIDENCE_DIR/body-${INCIDENT_ID}-dynamic-verify.txt" -D "$EVIDENCE_DIR/headers-${INCIDENT_ID}-dynamic-verify.txt" \
+  -w 'ttfb:%{time_starttransfer} total:%{time_total} code:%{http_code}' \
+  "$TARGET_URL")" && [ "${VERIFY_RESULT##*code:}" = "$EXPECTED_STATUS" ] \
+  && { [ -z "$EXPECTED_MARKER" ] || grep -qF -- "$EXPECTED_MARKER" "$EVIDENCE_DIR/body-${INCIDENT_ID}-dynamic-verify.txt"; }; then
+  echo "PASS $VERIFY_RESULT"
+else
+  echo "FAIL $VERIFY_RESULT (expected status $EXPECTED_STATUS and marker: ${EXPECTED_MARKER:-none})" >&2
+  false
 fi
-# Optional body marker check for authenticated/admin/REST/AJAX responses:
-# grep -F "[CUSTOMIZE: expected body marker]" "$EVIDENCE_DIR/body-${INCIDENT_ID}-dynamic-verify.txt"
 ```
 
 Expected: TTFB and total time improve for the same URL, user state, authentication method, and expected HTTP status/body marker, or the dominant bottleneck is identified for escalation.
@@ -364,7 +370,9 @@ If an approved autoload change is made, record the previous autoload value first
 
 ```bash
 # ROLLBACK — approval required. Choose the previous value recorded under Commands, then uncomment.
-# Use `on` for a previous `auto` or `auto-on`, and `off` for `auto-off`. The stored label will differ.
+# Use `on` for a previous `auto` or `auto-on`, and `off` for `auto-off`. Both are fixed values, so
+# WordPress stops managing that option automatically. To hand it back, restore the recorded label in
+# the options table, then delete the `alloptions` and option-name keys from the `options` cache group.
 # wp "${WP_CLI_SITE_ARGS[@]}" option set-autoload "[CUSTOMIZE: option_name]" on
 ```
 
@@ -435,12 +443,7 @@ wp "${WP_CLI_SITE_ARGS[@]}" cache get non_existing_key incident_probe || true
 
 Do not flush object cache as rollback. If optional expired-transient cleanup is approved and run, there is no practical rollback for deleted expired transient rows; rely on application regeneration and continue monitoring. If an approved cache-service restart or configuration change worsens the incident, restore the previous service/configuration state through the hosting/platform control plane.
 
-```bash
-# PLUGIN-DEPENDENT / ROLLBACK — approval required. Uncomment only for the cache plugin in use:
-# WARNING: enable and disable both flush the Redis cache. Treat either as a global flush; incident lead approval required.
-# wp "${WP_CLI_SITE_ARGS[@]}" redis enable
-# wp "${WP_CLI_SITE_ARGS[@]}" redis disable
-```
+Do not use `wp redis enable` or `wp redis disable` as a rollback. Both flush the Redis cache.
 
 ### Verification
 
@@ -557,8 +560,10 @@ Identify whether external HTTP calls, WordPress 7.0 AI/connectors integrations, 
 wp "${WP_CLI_SITE_ARGS[@]}" plugin list --status=active --status=active-network --skip-update-check --fields=name,status,version
 
 # PLUGIN-DEPENDENT / READ-ONLY - uncomment to save an option before any approved change to it.
-# The saved file can contain API keys. Store it with the incident’s restricted evidence.
-# wp "${WP_CLI_SITE_ARGS[@]}" option get "[CUSTOMIZE: option_name]" --format=json > "$EVIDENCE_DIR/option-before.json"
+# Use this only for text, whole numbers, true/false, and arrays of those. JSON can change other
+# types on restore, such as PHP objects and decimals. Save those with the plugin’s own export or a
+# database backup. Check that the saved file matches the option. It can contain API keys.
+# ( umask 077; wp "${WP_CLI_SITE_ARGS[@]}" option get "[CUSTOMIZE: option_name]" --format=json > "$EVIDENCE_DIR/option-before.json" )
 
 curl -sS "${CURL_TIMEOUT_ARGS[@]}" -o /dev/null -D "$EVIDENCE_DIR/headers-${INCIDENT_ID}-external.txt" \
   -w 'ttfb:%{time_starttransfer} total:%{time_total} code:%{http_code}\n' \
@@ -576,7 +581,8 @@ curl -sS "${CURL_TIMEOUT_ARGS[@]}" -o /dev/null -D "$EVIDENCE_DIR/headers-${INCI
 If an approved feature flag, connector setting, or plugin configuration change is made, restore the prior setting from the incident log or configuration management system.
 
 ```bash
-# PLUGIN-DEPENDENT / ROLLBACK — approval required. Uncomment only for the specific plugin/feature flag in use:
+# PLUGIN-DEPENDENT / ROLLBACK — approval required. Uncomment only for the specific plugin/feature flag in use.
+# Never use this for an option that holds PHP objects or decimals:
 # wp "${WP_CLI_SITE_ARGS[@]}" option update "[CUSTOMIZE: option_name]" --format=json < "$EVIDENCE_DIR/option-before.json"
 ```
 

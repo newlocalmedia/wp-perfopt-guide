@@ -18,6 +18,14 @@ def slugify(text: str) -> str:
     return text or "section"
 
 
+REPO_URL = "https://github.com/newlocalmedia/wp-perfopt-guide/blob/main/"
+
+
+def link_repo_files(source: str) -> str:
+    """Point relative links to other Markdown files at GitHub, where readers can open them."""
+    return re.sub(r"\]\((?![a-z]+:|#)([^)\s]+\.md(?:#[^)]*)?)\)", rf"]({REPO_URL}\1)", source)
+
+
 def make_toc(body: str) -> str:
     counters: dict[str, int] = {}
     lines = ["# Table of Contents", ""]
@@ -54,7 +62,7 @@ def main() -> int:
 
     source_path = Path(args.source)
     output_path = Path(args.output)
-    source = source_path.read_text(encoding="utf-8")
+    source = link_repo_files(source_path.read_text(encoding="utf-8"))
     intro, body = split_intro(source)
     toc = make_toc(body)
 

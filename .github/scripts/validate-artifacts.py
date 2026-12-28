@@ -5,11 +5,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import posixpath
 import re
 import subprocess
 import sys
 from pathlib import Path
 from typing import Iterable
+from urllib.parse import unquote
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
@@ -117,6 +119,23 @@ def validate_docx(path: Path, title: str, markers: list[str], version: str, stat
     return document_text
 
 
+def assert_epub_links_resolve(archive: ZipFile) -> None:
+    pages = {name: archive.read(name).decode("utf-8") for name in archive.namelist() if name.endswith(".xhtml")}
+    members = set(archive.namelist())
+    ids = {name: set(re.findall(r'\sid="([^"]+)"', text)) for name, text in pages.items()}
+    broken: list[str] = []
+    for name, text in pages.items():
+        for href in re.findall(r'\shref="([^"]+)"', text):
+            if re.match(r"[a-z][a-z0-9+.-]*:", href, re.IGNORECASE):
+                continue
+            target, _, anchor = href.partition("#")
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(name), unquote(target))) if target else name
+            if target not in members or (anchor and unquote(anchor) not in ids.get(target, set())):
+                broken.append(href)
+    if broken:
+        raise ValidationError(f"EPUB has {len(broken)} internal links with no target: {', '.join(broken[:5])}")
+
+
 def validate_epub(path: Path, title: str, markers: list[str], version: str, status: str, general_editor: str) -> str:
     ensure_exists(path, "EPUB")
     with ZipFile(path) as archive:
@@ -129,6 +148,7 @@ def validate_epub(path: Path, title: str, markers: list[str], version: str, stat
         xhtml_members = [name for name in archive.namelist() if name.endswith(".xhtml")]
         if not xhtml_members:
             raise ValidationError("EPUB contains no XHTML content files")
+        assert_epub_links_resolve(archive)
         joined_text = " ".join(extract_xml_text(archive.read(member)) for member in xhtml_members)
         assert_contains(joined_text, [title, "Version", version, status, "General Editor", general_editor, *markers[:2]], "EPUB")
         if "WordPress Security Hardening Guide" in joined_text:

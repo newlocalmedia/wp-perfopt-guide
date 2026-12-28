@@ -94,7 +94,8 @@ If neither command nor package install is available (common on managed hosts), f
 ```bash
 wp profile stage --url="https://example.com/target-page/"
 wp profile hook --url="https://example.com/target-page/"
-wp doctor check --all
+# Get approval on production: the update checks can write update data to the database.
+# wp doctor check --all
 ```
 
 - [ ] If Query Monitor is available, inspect:
@@ -443,7 +444,7 @@ Images are often the largest contributor to LCP and page weight.
 - [ ] Serve correctly sized images using `srcset` and `sizes`.
 - [ ] Compress images appropriately.
 - [ ] Use modern formats where supported: WebP or AVIF. When using the Performance Lab ecosystem, evaluate **Modern Image Formats** and related image feature plugins on staging before production rollout.
-- [ ] On 7.1+, test uploads in Chromium and in Firefox or Safari. Chromium resizes images in the browser; the others use the server.
+- [ ] On 7.1+, test block editor uploads in Chromium 137 or later and in Firefox or Safari. On 7.2+, also test the Media Library grid, Add New Media File screen, and media modal. In Chromium, confirm that the browser sends `/sideload` requests. If it sends none, the server made the smaller sizes, as it does for Firefox and Safari. [Low memory, a slow connection, or a security policy](https://developer.wordpress.org/block-editor/how-to-guides/client-side-media/#requirements) can cause that.
 - [ ] Set explicit width/height to avoid layout shift.
 - [ ] Lazy-load below-the-fold images.
 - [ ] Avoid huge background images for critical hero content unless intentionally optimized.
@@ -601,9 +602,9 @@ Server cron example:
 */5 * * * * cd /path/to/site && wp cron event run --due-now --quiet
 ```
 
-On Multisite, add `--network` to run events for every site.
+On Multisite, schedule a separate run for each site with `--url=<site-url>`. `--network` loads only one site’s plugins, so it can remove another site’s events without running them.
 
-Verify before changing `wp-config.php`:
+Verify the runner before changing `wp-config.php`. Leave out `--quiet` while testing, save the runner’s output, and confirm two things: the output names an event that the scheduled run executed, and that event’s work was done. A shorter list is not proof, because page visits can still trigger WP-Cron, and WP-CLI removes an event before running it. On Multisite, repeat the check for each site with `--url=<site-url>`.
 
 ```bash
 wp cron event list --next_run_relative=now
@@ -616,7 +617,7 @@ Only after verification:
 define( 'DISABLE_WP_CRON', true );
 ```
 
-After setting the constant, verify due events continue to clear. Roll back by commenting out the constant and clearing OPcache if the backlog grows.
+After setting the constant, confirm that due events still run and finish their work. Roll back by commenting out the constant and clearing OPcache if the backlog grows.
 
 ## 17. WooCommerce and dynamic sites
 
