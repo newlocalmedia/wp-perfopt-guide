@@ -5,7 +5,5 @@
 
 % Let long inline code break after an underscore, without a hyphen.
 \AtBeginDocument{%
-  \let\OriginalUnderscore\_%
-  \let\OriginalTexttt\texttt
-  \DeclareRobustCommand{\texttt}[1]{\OriginalTexttt{\def\_{\OriginalUnderscore\allowbreak}#1}}%
+  \DeclareRobustCommand{\texttt}[1]{{\ttfamily\def\_{\textunderscore\allowbreak}#1}}%
 }

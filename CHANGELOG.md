@@ -13,7 +13,7 @@ All notable changes to this repository are documented here.
 - Corrected the enterprise cache-lock sample, the database lock fallback, the Heartbeat sample, the XML-RPC guidance, and the remote-data transient sample.
 - Corrected the incident runbook’s Redis and option rollbacks, Action Scheduler commands, admin profiling guidance, autoload restore steps, and plugin and theme inventory commands.
 - Corrected claims about falsey transient values, site transient storage, `post_title` indexing, OPcache, preconnect, Performance Lab plugins, and the WordPress 6.6 release date.
-- Restored the explanation of TRACE and its credit to Remkus de Vries, and added acknowledgements of the WordPress VIP Learn and *Make WordPress Fast* courses to the general checklist, enterprise checklist, and incident runbook.
+- Explained TRACE, with credit to Remkus de Vries and a variation matched to this guide’s steps, and added acknowledgements of the WordPress VIP Learn and *Make WordPress Fast* courses to the general checklist, enterprise checklist, and incident runbook.
 - Fixed PDF code samples that ran off the right edge of the page. PDFs are now built from Markdown instead of from the Word file, and long code lines wrap.
 
 ## 1.0.0 — 2026-06-17

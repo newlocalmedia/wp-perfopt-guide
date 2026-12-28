@@ -200,7 +200,17 @@ Check:
 
 Every change needs before/after evidence. If the measured bottleneck does not move, you either fixed the wrong thing or measured the wrong target.
 
-Remkus de Vries’ course calls this method **TRACE**: follow the signal through the stack, narrow the pattern, and gather evidence before acting.
+### Remember it as TRACE
+
+**TRACE** is Remkus de Vries’ name for this method in his [Make WordPress Fast](https://withinwp.com/courses/make-wordpress-fast/) course. The last column is this guide’s variation, matched to the steps above.
+
+| Letter | Remkus’ TRACE | This guide’s variation |
+|---|---|---|
+| **T** | **Trace** the signal | **Time** it, starting with TTFB |
+| **R** | **Recognize** the pattern | Follow the **request** through the stack |
+| **A** | **Analyze** the system | Isolate the **area** |
+| **C** | **Confirm** the bottleneck | **Change** one thing |
+| **E** | **Eliminate** the issue | **Evaluate** with the same measurement |
 
 ---
 

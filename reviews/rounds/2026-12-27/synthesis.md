@@ -225,7 +225,7 @@ Edit the five guides, test the new code samples and commands, update versions, `
 
 All 39 are applied, with two changes:
 
-- **37, TRACE only: credited instead of removed.** Checking its origin showed that TRACE is Remkus de Vries’ term, from his *Make WordPress Fast* course. The May 2026 draft explained and credited it, and that passage was later dropped. Dan chose to credit it: the two original TRACE lines stay, and section 3 now explains the term and credits him.
+- **37, TRACE only: credited instead of removed.** Checking its origin showed that TRACE is Remkus de Vries’ term, from his *Make WordPress Fast* course. The May 2026 draft explained and credited it, and that passage was later dropped. Dan chose to credit it: the two original TRACE lines stay, and section 3 now explains the term and credits him. Remkus confirmed to Dan what the letters stand for: Trace the signal, Recognize the pattern, Analyze the system, Confirm the bottleneck, Eliminate the issue. The May 2026 draft was wrong to say it is not an acronym. Section 3 gives his version beside a variation of ours.
 - **39, reworded.** `docs/source-corrections.md` describes what the courses teach, so their `wp doctor check` is quoted as they give it, with a note that it needs `--all`.
 
 Findings 25, 28, 30, and 32 were checked against source before editing and hold up. The new Heartbeat filter, cron, inventory, and option backup commands, and the wider transient query, ran correctly on a local WordPress site. The Redis, Action Scheduler, `wp profile`, and `wp doctor` commands were checked in source only.
