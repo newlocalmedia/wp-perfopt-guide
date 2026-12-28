@@ -1,0 +1,11 @@
+% Wrap long code lines instead of letting them run off the page.
+\usepackage{fvextra}
+\DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,breakanywhere,commandchars=\\\{\}}
+\RecustomVerbatimEnvironment{verbatim}{Verbatim}{breaklines,breakanywhere}
+
+% Let long inline code break after an underscore, without a hyphen.
+\AtBeginDocument{%
+  \let\OriginalUnderscore\_%
+  \let\OriginalTexttt\texttt
+  \DeclareRobustCommand{\texttt}[1]{\OriginalTexttt{\def\_{\OriginalUnderscore\allowbreak}#1}}%
+}
