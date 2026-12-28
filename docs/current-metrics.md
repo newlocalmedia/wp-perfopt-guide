@@ -1,6 +1,6 @@
 # Current Metrics
 
-Last updated: 2026-12-27
+Last updated: 2026-12-28
 
 ## Repository
 
@@ -23,7 +23,7 @@ Last updated: 2026-12-27
 - PDF artifacts: 5
 - DOCX artifacts: 5
 - EPUB artifacts: 5
-- Artifact validation: passed locally on 2026-06-14
+- Artifact validation: passed in GitHub Actions on 2026-12-28
 
 ## Generated artifact metadata
 
@@ -34,4 +34,4 @@ Last updated: 2026-12-27
 - Stale inherited header check: passed locally on 2026-06-14
 - Source-sensitive currency: refreshed against WordPress 7.2 on 2026-12-27
 
-> The PDF, DOCX, and EPUB files in the repository root were last built for the 1.0.0 release (2026-06-17). They must be regenerated to match the versions above.
+> The PDF, DOCX, and EPUB files in the repository root were rebuilt on 2026-12-28 and match the versions above.
