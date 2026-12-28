@@ -9,13 +9,13 @@ from pathlib import Path
 
 
 def slugify(text: str) -> str:
-    text = re.sub(r"`([^`]*)`", r"\1", text)
+    """Match Pandoc's automatic heading identifiers."""
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
-    text = re.sub(r"[*_{}\\]", "", text).strip().lower()
-    text = re.sub(r"[^a-z0-9\s-]", "", text)
-    text = re.sub(r"\s+", "-", text)
-    text = re.sub(r"-+", "-", text).strip("-")
-    return text
+    text = re.sub(r"[^\w\s.-]", "", text).lower()
+    text = "-".join(text.split())
+    # Pandoc drops everything before the first letter, including section numbers.
+    text = re.sub(r"^[\W\d_]+", "", text)
+    return text or "section"
 
 
 def make_toc(body: str) -> str:
