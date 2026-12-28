@@ -606,7 +606,7 @@ WP-CLI cron runner:
 
 On Multisite, schedule a separate run for each site with `--url=<site-url>`. `--network` loads only one site’s plugins, so it can remove another site’s events without running them.
 
-Verify the runner before changing `wp-config.php`. Run this before and after a scheduled run. The events that were due should be gone from the list, and their work should be done: WP-CLI removes an event before running it, so an empty list alone is not proof. Leave out `--quiet` while testing to log each event. On Multisite, repeat the check for each site with `--url=<site-url>`.
+Verify the runner before changing `wp-config.php`. Leave out `--quiet` while testing, save the runner’s output, and confirm two things: the output names an event that the scheduled run executed, and that event’s work was done. A shorter list is not proof, because page visits can still trigger WP-Cron, and WP-CLI removes an event before running it. On Multisite, repeat the check for each site with `--url=<site-url>`.
 
 ```bash
 wp cron event list --next_run_relative=now
@@ -619,19 +619,19 @@ Only after verification:
 define( 'DISABLE_WP_CRON', true );
 ```
 
-Fallback PHP runner:
+Fallback PHP runner, for single sites only:
 
 ```bash
 * * * * * php /path/to/wordpress/wp-cron.php > /dev/null 2>&1
 ```
 
-HTTP fallback:
+HTTP fallback. On Multisite, add one request for each site’s own address:
 
 ```bash
 * * * * * curl -s https://example.com/wp-cron.php?doing_wp_cron >/dev/null 2>&1
 ```
 
-After setting the constant, confirm scheduled events continue to clear. WordPress 6.9+ spawns request-triggered WP-Cron at shutdown, which can reduce user-facing latency, but enterprise/high-traffic sites should still use a verified external runner. Roll back by commenting out the constant and clearing OPcache if the backlog grows.
+After setting the constant, confirm that scheduled events still run and finish their work. WordPress 6.9+ spawns request-triggered WP-Cron at shutdown, which can reduce user-facing latency, but enterprise/high-traffic sites should still use a verified external runner. Roll back by commenting out the constant and clearing OPcache if the backlog grows.
 
 ## 16. AJAX, REST, sitemaps, redirects, and external requests
 

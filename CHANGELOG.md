@@ -15,10 +15,11 @@ All notable changes to this repository are documented here.
 - Corrected claims about falsey transient values, site transient storage, `post_title` indexing, OPcache, preconnect, Performance Lab plugins, and the WordPress 6.6 release date.
 - Explained TRACE, with credit to Remkus de Vries and a variation matched to this guide’s steps, and added acknowledgements of the WordPress VIP Learn and *Make WordPress Fast* courses to the general checklist, enterprise checklist, and incident runbook.
 - Fixed PDF code samples that ran off the right edge of the page. PDFs are now built from Markdown instead of from the Word file, and long code lines wrap.
-- Fixed table of contents links in the PDF, Word, and EPUB files. EPUBs are now built from Markdown instead of from the Word file, and the build fails if an EPUB link has no target.
+- Fixed table of contents links in the PDF, Word, and EPUB files. EPUBs are now built from Markdown instead of from the Word file, and the build fails if an EPUB link has no target. Links between guides now open the guide on GitHub.
 - Removed early lock deletion from the cache-lock samples, and stopped recommending core’s upgrade lock as a database lock.
-- Corrected the cron runner check, the browser-side image processing notes, the INP claim for delayed scripts, and two samples that shared a function name.
-- Made the incident runbook safer: private evidence files, limits on the JSON option rollback, an exact status check, approval for `wp doctor check --all`, a note on fixed autoload values, and no Redis commands that flush the cache as a rollback.
+- Marked `wp doctor check --all` as needing approval on production, because it can write update data.
+- Corrected the cron runner check and Multisite cron fallbacks, the browser-side image processing notes, the INP claim for delayed scripts, and two samples that shared a function name.
+- Made the incident runbook safer: private evidence files, limits on the JSON option rollback, an exact status check, a check that logged-in responses really are logged in, a note on fixed autoload values, and no Redis commands that flush the cache as a rollback.
 
 ## 1.0.0 — 2026-06-17
 

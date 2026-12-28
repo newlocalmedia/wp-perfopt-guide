@@ -539,7 +539,8 @@ If neither command nor package install is available (common on managed hosts), f
 ```bash
 wp profile stage --url="https://example.com/target/"
 wp profile hook --url="https://example.com/target/" --all
-wp doctor check --all
+# Get approval on production: the update checks can write update data to the database.
+# wp doctor check --all
 ```
 
 ### Plugin-stack guidance
@@ -967,7 +968,7 @@ Install an external runner. Pick the interval based on your shortest acceptable 
 
 On Multisite, schedule a separate run for each site with `--url=<site-url>`. `--network` loads only one site’s plugins, so it can remove another site’s events without running them.
 
-Verify the runner before changing `wp-config.php`. Run this before and after a scheduled run. The events that were due should be gone from the list, and their work should be done: WP-CLI removes an event before running it, so an empty list alone is not proof. Leave out `--quiet` while testing to log each event. On Multisite, repeat the check for each site with `--url=<site-url>`.
+Verify the runner before changing `wp-config.php`. Leave out `--quiet` while testing, save the runner’s output, and confirm two things: the output names an event that the scheduled run executed, and that event’s work was done. A shorter list is not proof, because page visits can still trigger WP-Cron, and WP-CLI removes an event before running it. On Multisite, repeat the check for each site with `--url=<site-url>`.
 
 ```bash
 wp cron event list --next_run_relative=now
@@ -980,7 +981,7 @@ Only after verification, disable request-triggered cron:
 define( 'DISABLE_WP_CRON', true );
 ```
 
-If WP-CLI is not available, hit the cron endpoint over HTTP. Either `curl` or `wget` works:
+If WP-CLI is not available, hit the cron endpoint over HTTP. Either `curl` or `wget` works. On Multisite, add one request for each site’s own address:
 
 ```bash
 */5 * * * * curl -s https://example.com/wp-cron.php?doing_wp_cron >/dev/null 2>&1
@@ -1332,7 +1333,7 @@ WordPress 7.1 was released on August 19, 2026, and 7.2 on December 8, 2026. The 
 
 - **Admin scripts and styles are no longer concatenated (7.2).** `load-scripts.php` and `load-styles.php` return 410 Gone, and `CONCATENATE_SCRIPTS`, `COMPRESS_SCRIPTS`, `COMPRESS_CSS`, and `ENFORCE_GZIP` have no effect. Serve admin assets over HTTP/2 or HTTP/3, with compression set at the web server or CDN.
 - **Core prefetches the next admin screen’s assets (7.2).** The login screen, Dashboard, and post lists prefetch the scripts and styles the next screen needs. The browser reuses them only while its cached copy is fresh, so set `Cache-Control` for static files in `wp-admin` and `wp-includes`. The `wp_prefetch_admin_assets` filter changes or disables the list.
-- **Image processing moves to the browser (7.1 and 7.2).** Supported Chromium browsers upload the original, then create the smaller sizes and upload each one in its own REST request. This covers the block editor from 7.1, and the Media Library grid, Add New Media File screen, and media modal from 7.2. Keep server image capacity for other browsers, WP-CLI, and imports. A Content-Security-Policy without `worker-src 'self' blob:` sends processing back to the server.
+- **Image processing moves to the browser (7.1 and 7.2).** Supported Chromium browsers upload the original, then create the smaller sizes and upload each one in its own REST request. This covers the block editor from 7.1, and the Media Library grid, Add New Media File screen, and media modal from 7.2. Keep server image capacity for other browsers, WP-CLI, and imports. A Content Security Policy that blocks `blob:` workers sends processing back to the server; `worker-src 'self' blob:` allows them.
 - **Hosts can change the speculative loading default (7.1).** See “Speculation Rules / Speculative Loading” above.
 - **The post editor is always iframed (7.1).** Re-test custom blocks and editor extensions.
 - **`/random/` redirects to a random post (7.2).** The response must not be cached at the edge. Return `false` from `wp_enable_random_content_redirect`, then flush rewrite rules, to turn it off.
@@ -1452,7 +1453,7 @@ If neither command nor package install is available (common on managed hosts), f
 
 - Query Monitor (useful across both general and enterprise guide contexts);
 - WP-CLI profile (`wp profile stage`, `wp profile hook`) when the package is available;
-- WP-CLI doctor (`wp doctor check --all`) when the package is available;
+- WP-CLI doctor (`wp doctor check --all`) when the package is available and approved, because its update checks can write to the database;
 - PHP logs;
 - custom timers;
 - New Relic/APM;

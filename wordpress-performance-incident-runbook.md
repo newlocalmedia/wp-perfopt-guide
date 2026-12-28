@@ -27,9 +27,10 @@ export SITE_URL="[CUSTOMIZE: https://example.com]"
 export TARGET_URL="[CUSTOMIZE: https://example.com/problem-url/]"
 export GOOD_URL="[CUSTOMIZE: https://example.com/known-good-url/]"
 export INCIDENT_ID="[CUSTOMIZE: YYYYMMDD-short-name]"
-export EVIDENCE_DIR="./incident-${INCIDENT_ID}"
-# Evidence can contain credentials and private pages, so only you can open this directory.
-( umask 077; mkdir -p "$EVIDENCE_DIR" ) && chmod 700 "$EVIDENCE_DIR"
+# Evidence can contain credentials and private pages. This makes a new directory only you can open.
+# To continue in another shell, set EVIDENCE_DIR to the path printed here instead.
+EVIDENCE_DIR="$(mktemp -d "./incident-${INCIDENT_ID}.XXXXXX")" && export EVIDENCE_DIR \
+  && echo "Evidence: $EVIDENCE_DIR" || echo "STOP: no evidence directory was created" >&2
 
 # SETUP / LOCAL WRITE: creates only the local evidence directory.
 # READ-ONLY: remaining setup commands inspect the selected WordPress site.
@@ -47,6 +48,8 @@ wp "${WP_CLI_SITE_ARGS[@]}" db query "SHOW TABLES LIKE '${OPTIONS_TABLE}';"
 COOKIE_JAR="[CUSTOMIZE: /path/to/auth-cookies.txt or empty]"
 AUTH_HEADER="[CUSTOMIZE: Authorization: Bearer token or empty]"
 EXPECTED_STATUS="[CUSTOMIZE: expected HTTP status, e.g. 200]"
+# Required for logged-in or personalized paths: an expired login can still return 200.
+EXPECTED_MARKER="[CUSTOMIZE: text only the expected user sees, or empty for anonymous checks]"
 CURL_AUTH_ARGS=()
 # CURL_AUTH_ARGS=(-b "$COOKIE_JAR")
 # CURL_AUTH_ARGS=(-H "$AUTH_HEADER")
@@ -301,14 +304,13 @@ No rollback is required for profiling. If an approved mitigation disables a plug
 ```bash
 if VERIFY_RESULT="$(curl -sS "${CURL_TIMEOUT_ARGS[@]}" "${CURL_AUTH_ARGS[@]}" -o "$EVIDENCE_DIR/body-${INCIDENT_ID}-dynamic-verify.txt" -D "$EVIDENCE_DIR/headers-${INCIDENT_ID}-dynamic-verify.txt" \
   -w 'ttfb:%{time_starttransfer} total:%{time_total} code:%{http_code}' \
-  "$TARGET_URL")" && [ "${VERIFY_RESULT##*code:}" = "$EXPECTED_STATUS" ]; then
+  "$TARGET_URL")" && [ "${VERIFY_RESULT##*code:}" = "$EXPECTED_STATUS" ] \
+  && { [ -z "$EXPECTED_MARKER" ] || grep -qF -- "$EXPECTED_MARKER" "$EVIDENCE_DIR/body-${INCIDENT_ID}-dynamic-verify.txt"; }; then
   echo "PASS $VERIFY_RESULT"
 else
-  echo "FAIL $VERIFY_RESULT (expected status $EXPECTED_STATUS)" >&2
+  echo "FAIL $VERIFY_RESULT (expected status $EXPECTED_STATUS and marker: ${EXPECTED_MARKER:-none})" >&2
   false
 fi
-# Optional body marker check for authenticated/admin/REST/AJAX responses:
-# grep -F "[CUSTOMIZE: expected body marker]" "$EVIDENCE_DIR/body-${INCIDENT_ID}-dynamic-verify.txt"
 ```
 
 Expected: TTFB and total time improve for the same URL, user state, authentication method, and expected HTTP status/body marker, or the dominant bottleneck is identified for escalation.
@@ -557,8 +559,9 @@ Identify whether external HTTP calls, WordPress 7.0 AI/connectors integrations, 
 wp "${WP_CLI_SITE_ARGS[@]}" plugin list --status=active --status=active-network --skip-update-check --fields=name,status,version
 
 # PLUGIN-DEPENDENT / READ-ONLY - uncomment to save an option before any approved change to it.
-# Use this only for strings, numbers, and arrays with no objects inside. JSON turns PHP objects into arrays on restore, so
-# save those with the plugin’s own export or a database backup. The file can contain API keys.
+# Use this only for text, whole numbers, true/false, and arrays of those. JSON can change other
+# types on restore, such as PHP objects and decimals. Save those with the plugin’s own export or a
+# database backup. Check that the saved file matches the option. It can contain API keys.
 # ( umask 077; wp "${WP_CLI_SITE_ARGS[@]}" option get "[CUSTOMIZE: option_name]" --format=json > "$EVIDENCE_DIR/option-before.json" )
 
 curl -sS "${CURL_TIMEOUT_ARGS[@]}" -o /dev/null -D "$EVIDENCE_DIR/headers-${INCIDENT_ID}-external.txt" \
@@ -578,7 +581,7 @@ If an approved feature flag, connector setting, or plugin configuration change i
 
 ```bash
 # PLUGIN-DEPENDENT / ROLLBACK — approval required. Uncomment only for the specific plugin/feature flag in use.
-# Never use this for an option that holds PHP objects:
+# Never use this for an option that holds PHP objects or decimals:
 # wp "${WP_CLI_SITE_ARGS[@]}" option update "[CUSTOMIZE: option_name]" --format=json < "$EVIDENCE_DIR/option-before.json"
 ```
 

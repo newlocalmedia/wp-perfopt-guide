@@ -121,15 +121,16 @@ def validate_docx(path: Path, title: str, markers: list[str], version: str, stat
 
 def assert_epub_links_resolve(archive: ZipFile) -> None:
     pages = {name: archive.read(name).decode("utf-8") for name in archive.namelist() if name.endswith(".xhtml")}
+    members = set(archive.namelist())
     ids = {name: set(re.findall(r'\sid="([^"]+)"', text)) for name, text in pages.items()}
     broken: list[str] = []
     for name, text in pages.items():
-        for href in re.findall(r'\shref="([^"]*#[^"]+)"', text):
-            if "://" in href:
+        for href in re.findall(r'\shref="([^"]+)"', text):
+            if re.match(r"[a-z][a-z0-9+.-]*:", href, re.IGNORECASE):
                 continue
-            target, anchor = href.split("#", 1)
-            target = posixpath.normpath(posixpath.join(posixpath.dirname(name), target)) if target else name
-            if unquote(anchor) not in ids.get(target, set()):
+            target, _, anchor = href.partition("#")
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(name), unquote(target))) if target else name
+            if target not in members or (anchor and unquote(anchor) not in ids.get(target, set())):
                 broken.append(href)
     if broken:
         raise ValidationError(f"EPUB has {len(broken)} internal links with no target: {', '.join(broken[:5])}")

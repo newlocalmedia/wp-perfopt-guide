@@ -50,3 +50,5 @@ Codex reviewed the merged change before the 1.1.0 release and reported 19 separa
 | WP-CLI command credited to WordPress 6.4 | Fixed |
 | Emoji snippet leaves styles on | Rejected: it removes them on 7.2 |
 | Autoload note omits legacy values | Rejected: the note covers them |
+
+A second Codex review, of these fixes, found eight loose ends. All are fixed: the evidence directory is always new and private, the JSON rollback also excludes decimals, `wp doctor check --all` needs approval in every guide, the cron check identifies the external runner, the Multisite cron fallbacks cover each site, the status check can require a logged-in marker, the browser upload test looks for `/sideload` requests, and the EPUB check covers links to files. That last check also found that links between guides did not work in the PDF, Word, and EPUB files. They now open the guide on GitHub.
