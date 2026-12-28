@@ -69,7 +69,8 @@ PY
     -o "$docx_file"
 
   # Build the PDF from Markdown: a DOCX round trip turns code blocks into
-  # paragraphs, and long lines then run off the page.
+  # paragraphs, and long lines then run off the page. --columns makes tables
+  # wider than 60 characters fit the text width.
   pandoc "$work_file" \
     --from markdown+task_lists \
     --metadata "title=${title}" \
@@ -80,6 +81,8 @@ PY
     --variable "header-left=${title}" \
     --template eisvogel \
     --include-in-header ".github/pandoc/pdf-header.tex" \
+    --lua-filter ".github/pandoc/pdf-inline-code.lua" \
+    --columns 60 \
     --pdf-engine "$pdf_engine" \
     --defaults ".github/pandoc/pdf-defaults.yaml" \
     -o "$pdf_file"

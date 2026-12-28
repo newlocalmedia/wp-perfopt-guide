@@ -1136,7 +1136,7 @@ A fast origin response does not guarantee a fast experience.
 ### Core Web Vitals thresholds
 
 | Metric | Good | Needs improvement | Poor |
-|---|---:|---:|---:|
+|----------------|-------:|----------:|-------:|
 | LCP — Largest Contentful Paint | <= 2.5 s | 2.5–4.0 s | > 4.0 s |
 | INP — Interaction to Next Paint | <= 200 ms | 200–500 ms | > 500 ms |
 | CLS — Cumulative Layout Shift | <= 0.1 | 0.1–0.25 | > 0.25 |

@@ -110,7 +110,7 @@ Record baseline values in two small tables. Page-render routes can have Core Web
 Page-render baseline:
 
 | Target | State | TTFB | LCP | INP | CLS | Cache status | Notes |
-|---|---:|---:|---:|---:|---:|---|---|
+|-------|-------:|----:|---:|---:|---:|-------|-----|
 | `/` | logged out, warm cache |  |  |  |  |  |  |
 | `/shop/` | logged out, warm cache |  |  |  |  |  |  |
 | Other key page routes |  |  |  |  |  |  |  |
@@ -118,7 +118,7 @@ Page-render baseline:
 Server / API route baseline:
 
 | Target | State | TTFB | Payload size | Cache status | Notes |
-|---|---:|---:|---:|---|---|
+|----------------|-------:|----:|------:|-------|-----|
 | `/wp-json/...` | logged in/out |  |  |  |  |
 | `/wp-admin/admin-ajax.php?action=...` | varies |  |  |  |  |
 | Other dynamic endpoints |  |  |  |  |  |

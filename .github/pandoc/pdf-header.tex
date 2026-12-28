@@ -2,8 +2,3 @@
 \usepackage{fvextra}
 \DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,breakanywhere,commandchars=\\\{\}}
 \RecustomVerbatimEnvironment{verbatim}{Verbatim}{breaklines,breakanywhere}
-
-% Let long inline code break after an underscore, without a hyphen.
-\AtBeginDocument{%
-  \DeclareRobustCommand{\texttt}[1]{{\ttfamily\def\_{\textunderscore\allowbreak}#1}}%
-}
