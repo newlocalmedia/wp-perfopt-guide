@@ -30,7 +30,8 @@ export INCIDENT_ID="[CUSTOMIZE: YYYYMMDD-short-name]"
 # Evidence can contain credentials and private pages. This makes a new directory only you can open.
 # To continue in another shell, set EVIDENCE_DIR to the path printed here instead.
 EVIDENCE_DIR="$(mktemp -d "./incident-${INCIDENT_ID}.XXXXXX")" && export EVIDENCE_DIR \
-  && echo "Evidence: $EVIDENCE_DIR" || echo "STOP: no evidence directory was created" >&2
+  && echo "Evidence: $EVIDENCE_DIR" \
+  || { EVIDENCE_DIR=/dev/null/none; echo "STOP: no evidence directory was created" >&2; false; }
 
 # SETUP / LOCAL WRITE: creates only the local evidence directory.
 # READ-ONLY: remaining setup commands inspect the selected WordPress site.
