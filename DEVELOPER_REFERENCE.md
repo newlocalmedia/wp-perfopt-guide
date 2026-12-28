@@ -759,7 +759,7 @@ The `_timeout_` row stores the Unix epoch at which the transient expires. On Mul
 
 ### The falsey-value pitfall
 
-`get_transient()` returns `false` for both a cache miss **and** an expired transient. If the cached value itself can legitimately be `false`, you cannot distinguish a hit from a miss using the return value alone. Without a persistent object cache, types also change: `0` returns as `"0"`, and `false` and `null` return as an empty string. Wrap the value or use a sentinel:
+`get_transient()` returns `false` for both a cache miss **and** an expired transient. If the cached value itself can legitimately be `false`, you cannot distinguish a hit from a miss using the return value alone. Types also change when the value is read back from the database: `0` returns as `"0"`, and `false` and `null` return as an empty string. Wrap the value or use a sentinel:
 
 ```php
 $wrapped = get_transient( 'myplugin_result' );
@@ -856,11 +856,11 @@ Cache stampedes happen when many requests miss the same expensive cache key and 
 
 ### Object-cache form
 
-These lock patterns assume a **persistent object cache** with atomic add semantics, such as Redis or Memcached via `wp-content/object-cache.php`. On default WordPress with no persistent object cache, `wp_cache_add()` is request-local: every concurrent request can "acquire" the lock simultaneously, so it provides no cross-request coordination. Confirm a persistent object cache is in place before relying on this pattern.
+These lock patterns assume a **persistent object cache** with atomic add semantics, such as Redis or Memcached via `wp-content/object-cache.php`. On default WordPress with no persistent object cache, `wp_cache_add()` is request-local: every concurrent request can "acquire" the lock simultaneously, so it provides no cross-request coordination. Confirm a persistent object cache is in place before relying on this pattern. Set the lock’s expiry longer than regeneration takes.
 
 Fallbacks when persistent object caching is not available:
 
-- Use a database-backed mutex built on an atomic insert, such as the `INSERT IGNORE` in core’s `WP_Upgrader::create_lock()`, accepting the database-write cost and failure modes. `set_transient()` and `add_option()` check and then write, so two requests can both acquire the lock.
+- Use a database-backed mutex: an atomic insert on a unique key, with takeover and release that check who owns the lock. Accept the database-write cost and failure modes. `set_transient()` and `add_option()` check and then write, so two requests can both acquire the lock. Core’s `WP_Upgrader::create_lock()` has the same gap once a lock expires.
 - Use a platform-provided distributed lock service if the host offers one.
 - Use stale-while-revalidate: serve the previous value while a warmer regenerates asynchronously.
 - Pre-warm hot keys outside user requests with cron, deploy hooks, or scheduled actions.
@@ -878,7 +878,7 @@ if ( false === $data ) {
     if ( $lock_acquired ) {
         $data = myplugin_generate_expensive_data();
         wp_cache_set( $cache_key, $data, 'myplugin', HOUR_IN_SECONDS );
-        wp_cache_delete( $lock_key, 'locks' );
+        // Let the lock expire. Deleting it here could remove another request's lock.
     } else {
         $data = myplugin_get_safe_fallback();
     }
@@ -901,7 +901,7 @@ if ( false === $data ) {
     if ( $lock_acquired ) {
         $data = myplugin_generate_expensive_data();
         set_transient( $cache_key, $data, HOUR_IN_SECONDS );
-        wp_cache_delete( $lock_key, 'locks' );
+        // Let the lock expire. Deleting it here could remove another request's lock.
     } else {
         $data = myplugin_get_safe_fallback();
     }
@@ -965,9 +965,9 @@ Install an external runner. Pick the interval based on your shortest acceptable 
 */5 * * * * cd /path/to/site && wp cron event run --due-now --quiet
 ```
 
-On Multisite, add `--network` to run events for every site.
+On Multisite, schedule a separate run for each site with `--url=<site-url>`. `--network` loads only one site’s plugins, so it can remove another site’s events without running them.
 
-Verify the runner is firing before changing `wp-config.php`:
+Verify the runner before changing `wp-config.php`. Run this before and after a scheduled run. The events that were due should be gone from the list, and their work should be done: WP-CLI removes an event before running it, so an empty list alone is not proof. Leave out `--quiet` while testing to log each event. On Multisite, repeat the check for each site with `--url=<site-url>`.
 
 ```bash
 wp cron event list --next_run_relative=now
@@ -1217,7 +1217,7 @@ Inline a small block of CSS sufficient to render above-the-fold content, then lo
 
 ### Delay-until-interaction for third-party scripts
 
-For scripts that aren’t needed for first paint — chat widgets, analytics, A/B testing, marketing tags — defer execution until the first user interaction (scroll, click, key). This trades some attribution accuracy for substantial INP and CPU savings on first load. Most performance plugins offer this as a configurable strategy; Perfmatters, FlyingScripts, and WP Rocket all implement it.
+For scripts that aren’t needed for first paint — chat widgets, analytics, A/B testing, marketing tags — defer execution until the first user interaction (scroll, click, key). This trades some attribution accuracy for less JavaScript work during the first load. It can slow the interaction that triggers the scripts, so measure INP with the delay on. Most performance plugins offer this as a configurable strategy; Perfmatters, FlyingScripts, and WP Rocket all implement it.
 
 ---
 
@@ -1332,7 +1332,7 @@ WordPress 7.1 was released on August 19, 2026, and 7.2 on December 8, 2026. The 
 
 - **Admin scripts and styles are no longer concatenated (7.2).** `load-scripts.php` and `load-styles.php` return 410 Gone, and `CONCATENATE_SCRIPTS`, `COMPRESS_SCRIPTS`, `COMPRESS_CSS`, and `ENFORCE_GZIP` have no effect. Serve admin assets over HTTP/2 or HTTP/3, with compression set at the web server or CDN.
 - **Core prefetches the next admin screen’s assets (7.2).** The login screen, Dashboard, and post lists prefetch the scripts and styles the next screen needs. The browser reuses them only while its cached copy is fresh, so set `Cache-Control` for static files in `wp-admin` and `wp-includes`. The `wp_prefetch_admin_assets` filter changes or disables the list.
-- **Image processing moves to the browser (7.1 and 7.2).** Supported Chromium browsers resize and convert uploads before sending them, in the block editor from 7.1, and in the Media Library grid, Add New Media File screen, and media modal from 7.2. Each image size arrives as its own REST request. Keep server image capacity for other browsers, WP-CLI, and imports. A Content-Security-Policy without `worker-src 'self' blob:` sends processing back to the server.
+- **Image processing moves to the browser (7.1 and 7.2).** Supported Chromium browsers upload the original, then create the smaller sizes and upload each one in its own REST request. This covers the block editor from 7.1, and the Media Library grid, Add New Media File screen, and media modal from 7.2. Keep server image capacity for other browsers, WP-CLI, and imports. A Content-Security-Policy without `worker-src 'self' blob:` sends processing back to the server.
 - **Hosts can change the speculative loading default (7.1).** See “Speculation Rules / Speculative Loading” above.
 - **The post editor is always iframed (7.1).** Re-test custom blocks and editor extensions.
 - **`/random/` redirects to a random post (7.2).** The response must not be cached at the edge. Return `false` from `wp_enable_random_content_redirect`, then flush rewrite rules, to turn it off.

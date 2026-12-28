@@ -404,7 +404,7 @@ add_action( 'pre_get_posts', 'limit_news_scope_query_filter' );
 Example scope limiter:
 
 ```php
-function limit_news_scope_query_filter( $query ) {
+function limit_category_archive_posts( $query ) {
     if ( is_admin() || ! $query->is_main_query() ) {
         return;
     }
@@ -413,7 +413,7 @@ function limit_news_scope_query_filter( $query ) {
         $query->set( 'posts_per_page', 20 );
     }
 }
-add_action( 'pre_get_posts', 'limit_news_scope_query_filter' );
+add_action( 'pre_get_posts', 'limit_category_archive_posts' );
 ```
 
 ### NOT IN
@@ -555,11 +555,11 @@ Race conditions occur when multiple requests try to rebuild the same cache item 
 
 Lock example:
 
-These lock patterns assume a **persistent object cache** with atomic add semantics, such as Redis or Memcached via `wp-content/object-cache.php`. On default WordPress with no persistent object cache, `wp_cache_add()` is request-local: every concurrent request can "acquire" the lock simultaneously, so it provides no cross-request coordination. Confirm a persistent object cache is in place before relying on this pattern.
+These lock patterns assume a **persistent object cache** with atomic add semantics, such as Redis or Memcached via `wp-content/object-cache.php`. On default WordPress with no persistent object cache, `wp_cache_add()` is request-local: every concurrent request can "acquire" the lock simultaneously, so it provides no cross-request coordination. Confirm a persistent object cache is in place before relying on this pattern. Set the lock’s expiry longer than regeneration takes.
 
 Fallbacks when persistent object caching is not available:
 
-- Use a database-backed mutex built on an atomic insert, such as the `INSERT IGNORE` in core’s `WP_Upgrader::create_lock()`, accepting the database-write cost and failure modes. `set_transient()` and `add_option()` check and then write, so two requests can both acquire the lock.
+- Use a database-backed mutex: an atomic insert on a unique key, with takeover and release that check who owns the lock. Accept the database-write cost and failure modes. `set_transient()` and `add_option()` check and then write, so two requests can both acquire the lock. Core’s `WP_Upgrader::create_lock()` has the same gap once a lock expires.
 - Use a platform-provided distributed lock service if the host offers one.
 - Use stale-while-revalidate: serve the previous value while a warmer regenerates asynchronously.
 - Pre-warm hot keys outside user requests with cron, deploy hooks, or scheduled actions.
@@ -572,7 +572,7 @@ if ( false === $data ) {
     if ( wp_cache_add( 'my_cache_lock', true, 'locks', 30 ) ) {
         $data = regenerate_expensive_cache_value();
         wp_cache_set( 'my_cache_key', $data, 'my_group', HOUR_IN_SECONDS );
-        wp_cache_delete( 'my_cache_lock', 'locks' );
+        // Let the lock expire. Deleting it here could remove another request's lock.
     } else {
         $data = get_safe_fallback_value();
     }
@@ -604,9 +604,9 @@ WP-CLI cron runner:
 * * * * * cd /path/to/site && wp cron event run --due-now --quiet
 ```
 
-On Multisite, add `--network` to run events for every site.
+On Multisite, schedule a separate run for each site with `--url=<site-url>`. `--network` loads only one site’s plugins, so it can remove another site’s events without running them.
 
-Verify before changing `wp-config.php`:
+Verify the runner before changing `wp-config.php`. Run this before and after a scheduled run. The events that were due should be gone from the list, and their work should be done: WP-CLI removes an event before running it, so an empty list alone is not proof. Leave out `--quiet` while testing to log each event. On Multisite, repeat the check for each site with `--url=<site-url>`.
 
 ```bash
 wp cron event list --next_run_relative=now

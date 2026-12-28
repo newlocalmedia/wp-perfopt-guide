@@ -87,8 +87,8 @@ PY
     --defaults ".github/pandoc/pdf-defaults.yaml" \
     -o "$pdf_file"
 
-  pandoc "$docx_file" \
-    --from docx \
+  pandoc "$work_file" \
+    --from markdown+task_lists \
     --metadata "title=${title}" \
     --metadata "subtitle=${subtitle}" \
     --metadata "author=${author}" \

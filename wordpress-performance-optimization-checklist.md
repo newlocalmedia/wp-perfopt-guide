@@ -443,7 +443,7 @@ Images are often the largest contributor to LCP and page weight.
 - [ ] Serve correctly sized images using `srcset` and `sizes`.
 - [ ] Compress images appropriately.
 - [ ] Use modern formats where supported: WebP or AVIF. When using the Performance Lab ecosystem, evaluate **Modern Image Formats** and related image feature plugins on staging before production rollout.
-- [ ] On 7.1+, test uploads in Chromium and in Firefox or Safari. Chromium resizes images in the browser; the others use the server.
+- [ ] On 7.1+, test block editor uploads in Chromium 137 or later and in Firefox or Safari. On 7.2+, also test the Media Library grid, Add New Media File screen, and media modal. Chromium creates the smaller sizes in the browser unless the device has 2 GB of memory or less; the others use the server.
 - [ ] Set explicit width/height to avoid layout shift.
 - [ ] Lazy-load below-the-fold images.
 - [ ] Avoid huge background images for critical hero content unless intentionally optimized.
@@ -601,9 +601,9 @@ Server cron example:
 */5 * * * * cd /path/to/site && wp cron event run --due-now --quiet
 ```
 
-On Multisite, add `--network` to run events for every site.
+On Multisite, schedule a separate run for each site with `--url=<site-url>`. `--network` loads only one site’s plugins, so it can remove another site’s events without running them.
 
-Verify before changing `wp-config.php`:
+Verify the runner before changing `wp-config.php`. Run this before and after a scheduled run. The events that were due should be gone from the list, and their work should be done: WP-CLI removes an event before running it, so an empty list alone is not proof. Leave out `--quiet` while testing to log each event. On Multisite, repeat the check for each site with `--url=<site-url>`.
 
 ```bash
 wp cron event list --next_run_relative=now
